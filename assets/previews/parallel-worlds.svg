@@ -1,0 +1,10 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="800" viewBox="0 0 1200 800" fill="none">
+  <defs><radialGradient id="glow"><stop stop-color="#454b76"/><stop offset="1" stop-color="#10121d"/></radialGradient></defs>
+  <path fill="url(#glow)" d="M0 0h1200v800H0z"/>
+  <g stroke="#a4abc9" opacity=".15"><path d="M120 210h960M120 310h960M120 410h960M120 510h960M120 610h960M240 160v500M420 160v500M600 160v500M780 160v500M960 160v500"/></g>
+  <g stroke-width="18" stroke-linecap="round"><path stroke="#b0c9b0" d="M160 235h430m90 0h180"/><path stroke="#a5adcf" d="M280 335h470m60 0h170"/><path stroke="#d7be92" d="M190 435h270m100 0h330"/><path stroke="#93b8c5" d="M440 535h570"/></g>
+  <path stroke="#e5ddb9" stroke-width="2" stroke-dasharray="6 9" d="M640 170v450"/>
+  <g fill="#f0e5c4" stroke="#181c2c" stroke-width="8"><circle cx="640" cy="335" r="17"/><circle cx="640" cy="435" r="17"/><circle cx="640" cy="535" r="17"/></g>
+  <text x="80" y="100" fill="#d5d9ec" font-family="monospace" font-size="24" letter-spacing="3">PARALLEL WORLDS</text>
+  <text x="80" y="725" fill="#c6c9d8" font-family="monospace" font-size="22" letter-spacing="2">ONE MOMENT / MANY HISTORIES</text>
+</svg>

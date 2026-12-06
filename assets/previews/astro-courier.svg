@@ -1,0 +1,38 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="800" viewBox="0 0 1200 800">
+  <defs>
+    <radialGradient id="space"><stop stop-color="#2e2f42"/><stop offset="1" stop-color="#111923"/></radialGradient>
+    <linearGradient id="planet" x2="1" y2="1"><stop stop-color="#dca385"/><stop offset="1" stop-color="#9c6864"/></linearGradient>
+  </defs>
+  <rect width="1200" height="800" fill="url(#space)"/>
+  <g fill="#c4c6d9" opacity=".4">
+    <circle cx="130" cy="203" r="2"/><circle cx="420" cy="181" r="2"/><circle cx="775" cy="125" r="2"/>
+    <circle cx="1080" cy="254" r="2"/><circle cx="865" cy="638" r="2"/><circle cx="370" cy="662" r="2"/>
+    <circle cx="94" cy="532" r="2"/><circle cx="573" cy="553" r="2"/><circle cx="1021" cy="714" r="2"/>
+  </g>
+  <g font-family="monospace" letter-spacing="3">
+    <text x="70" y="88" fill="#e5dce2" font-size="24">ASTRO COURIER</text>
+    <text x="70" y="739" fill="#aaa0b7" font-size="17">SMALL SHIP / PLANETARY DELIVERIES</text>
+  </g>
+  <path d="M219 522c65-225 257 141 390-92s253-297 365-131" fill="none" stroke="#c2b9d2" stroke-width="2" stroke-dasharray="6 11" stroke-opacity=".65"/>
+  <g fill="none" stroke="#a796b3" stroke-opacity=".15">
+    <circle cx="219" cy="522" r="101"/><circle cx="974" cy="299" r="144"/>
+    <path d="M170 522h98m-49-49v98m695-272h120m-60-60v120"/>
+  </g>
+  <circle cx="219" cy="522" r="62" fill="#83a9b5"/>
+  <path d="M169 486c30 7 11 31 43 31s21 27 52 21m-100 16c24-14 40 17 61 5" fill="none" stroke="#b3ccd0" stroke-width="10" stroke-opacity=".45"/>
+  <circle cx="974" cy="299" r="95" fill="url(#planet)"/>
+  <g fill="none" stroke="#e7b997" stroke-opacity=".3" stroke-width="8">
+    <path d="M912 237c43 19 88-5 128 15m-157 44c66 36 99-2 176 28m-154 26c40 15 68 0 111 19"/>
+  </g>
+  <g transform="translate(615 419) rotate(-52)">
+    <path d="m-62-12-29 12 29 12" fill="#f2bd89" fill-opacity=".12" stroke="#d5a880" stroke-width="2"/>
+    <path d="m-37-23 66 8 24 15-24 15-66 8 9-23Z" fill="#d9d4df" stroke="#f0e5e9" stroke-width="2"/>
+    <path d="m-21-19-20-32 48 35m-28 35-20 32 48-35" fill="#a496af" stroke="#c7bbd0" stroke-width="2"/>
+    <path d="M10-9h16v18H10Z" fill="#696c8d"/>
+    <rect x="-15" y="-9" width="16" height="18" rx="2" fill="#d49d79"/>
+  </g>
+  <g fill="#c4b8cb" font-family="monospace" font-size="17" letter-spacing="3">
+    <text x="170" y="630">PICK UP</text><text x="924" y="443">DROP OFF</text>
+  </g>
+  <g fill="#cdb1a3"><circle cx="306" cy="465" r="4"/><circle cx="858" cy="208" r="4"/></g>
+</svg>
