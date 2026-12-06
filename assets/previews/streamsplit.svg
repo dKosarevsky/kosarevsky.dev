@@ -1,0 +1,32 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="800" viewBox="0 0 1200 800">
+  <defs>
+    <radialGradient id="field"><stop stop-color="#3c3425"/><stop offset="1" stop-color="#171c20"/></radialGradient>
+    <pattern id="ticks" width="40" height="20" patternUnits="userSpaceOnUse"><path d="M0 0v9" stroke="#c6b998" stroke-opacity=".18"/></pattern>
+  </defs>
+  <rect width="1200" height="800" fill="url(#field)"/>
+  <g font-family="monospace" letter-spacing="3">
+    <text x="70" y="88" fill="#e9dfc6" font-size="24">STREAMSPLIT</text>
+    <text x="70" y="739" fill="#b7aa8c" font-size="17">ONE STREAM / EXPLICIT BOUNDARIES</text>
+  </g>
+  <rect x="100" y="613" width="1000" height="20" fill="url(#ticks)"/>
+  <g fill="none" stroke="#d5ba7a" stroke-width="2">
+    <path d="M100 277h1000" stroke-opacity=".2"/>
+    <path d="M100 277c25 0 25-42 50-42s25 84 50 84 25-84 50-84 25 84 50 84 25-84 50-84 25 84 50 84 25-84 50-84 25 84 50 84 25-84 50-84 25 84 50 84 25-84 50-84 25 84 50 84 25-84 50-84 25 84 50 84 25-84 50-84 25 84 50 84 25-84 50-84 25 84 50 84 25-42 50-42" stroke-opacity=".8"/>
+    <path d="M100 427h1000m-16-12 16 12-16 12" stroke-opacity=".25"/>
+  </g>
+  <g fill="#2a2a23" stroke="#d8bd7d" stroke-width="2">
+    <rect x="100" y="383" width="190" height="88" rx="9"/><rect x="305" y="383" width="290" height="88" rx="9"/>
+    <rect x="610" y="383" width="140" height="88" rx="9"/><rect x="765" y="383" width="335" height="88" rx="9"/>
+  </g>
+  <g fill="none" stroke="#d8bd7d" stroke-width="3" stroke-linecap="round" stroke-opacity=".6">
+    <path d="M127 427h22m16 0h22m16 0h22m16 0h22m70 0h22m16 0h22m16 0h22m16 0h22m16 0h22m16 0h22m16 0h22m82 0h22m16 0h22m16 0h13m67 0h22m16 0h22m16 0h22m16 0h22m16 0h22m16 0h22m16 0h22m16 0h13"/>
+  </g>
+  <g fill="none" stroke="#e9ce8b" stroke-width="2">
+    <path d="M298 196v350m305-350v350m155-350v350" stroke-dasharray="4 9" stroke-opacity=".7"/>
+    <path d="m287 558 11-12 11 12m283 0 11-12 11 12m133 0 11-12 11 12"/>
+    <path d="M112 559v25h166v-25m39 0v25h266v-25m39 0v25h116v-25m39 0v25h311v-25" stroke-opacity=".3"/>
+  </g>
+  <g fill="#baad91" font-family="monospace" font-size="18" text-anchor="middle" letter-spacing="3">
+    <text x="195" y="530">01</text><text x="450" y="530">02</text><text x="680" y="530">03</text><text x="932" y="530">04</text>
+  </g>
+</svg>

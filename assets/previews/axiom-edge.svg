@@ -1,0 +1,35 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="800" viewBox="0 0 1200 800">
+  <defs>
+    <radialGradient id="field"><stop stop-color="#302b48"/><stop offset="1" stop-color="#11151e"/></radialGradient>
+    <pattern id="grid" width="60" height="60" patternUnits="userSpaceOnUse"><path d="M60 0H0V60" fill="none" stroke="#b8b0d7" stroke-opacity=".05"/></pattern>
+  </defs>
+  <rect width="1200" height="800" fill="url(#field)"/>
+  <rect width="1200" height="800" fill="url(#grid)"/>
+  <g font-family="monospace" letter-spacing="3">
+    <text x="70" y="88" fill="#dcd7ed" font-size="24">AXIOM EDGE</text>
+    <text x="70" y="739" fill="#9c97b8" font-size="17">MOBILE AI / LOCAL INFERENCE</text>
+  </g>
+  <g fill="none" stroke="#b2a1e2" stroke-width="2">
+    <rect x="443" y="163" width="314" height="490" rx="42" fill="#151b27"/>
+    <path d="M551 182h98" stroke-width="5" stroke-linecap="round"/>
+    <rect x="469" y="224" width="262" height="345" rx="13" stroke-opacity=".25"/>
+    <path d="M566 626h68" stroke-width="5" stroke-linecap="round"/>
+    <path d="M230 326h97l70 73m-167 94h97l70-73m406-21 70-73h97m-167 94 70 73h97" stroke-dasharray="5 9" stroke-opacity=".5"/>
+  </g>
+  <g fill="none" stroke="#b2a1e2" stroke-width="2" stroke-opacity=".65">
+    <path d="m516 326 84-48 84 48v96l-84 48-84-48Zm0 0 84 48 84-48m-84 48v96m-84-48 84-48 84 48m-84-144v96"/>
+  </g>
+  <g fill="#d2c2ff">
+    <circle cx="516" cy="326" r="7"/><circle cx="600" cy="278" r="7"/><circle cx="684" cy="326" r="7"/>
+    <circle cx="516" cy="422" r="7"/><circle cx="600" cy="374" r="10"/><circle cx="684" cy="422" r="7"/><circle cx="600" cy="470" r="7"/>
+  </g>
+  <g fill="#151b27" stroke="#b2a1e2" stroke-width="2">
+    <circle cx="210" cy="326" r="20"/><circle cx="210" cy="493" r="20"/>
+    <rect x="970" y="306" width="40" height="40" rx="8"/><rect x="970" y="473" width="40" height="40" rx="8"/>
+  </g>
+  <g font-family="monospace" text-anchor="middle" letter-spacing="3">
+    <text x="600" y="534" fill="#a99ec8" font-size="18">ON DEVICE</text>
+    <text x="210" y="562" fill="#8c87a1" font-size="17">INPUT</text>
+    <text x="990" y="562" fill="#8c87a1" font-size="17">REPLY</text>
+  </g>
+</svg>

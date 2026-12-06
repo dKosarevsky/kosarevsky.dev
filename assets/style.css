@@ -94,7 +94,7 @@ h2 { font-size: clamp(36px, 4vw, 56px); font-weight: 500; line-height: 1.1; lett
 .card-visual > div { width: 100%; height: 100%; }
 .card-visual:focus-visible { z-index: 3; outline-offset: -4px; }
 .project-preview { width: 100%; height: 100%; object-fit: cover; object-position: center top; transition: transform .35s ease; }
-.visual-chess .project-preview, .visual-salvo .project-preview, .visual-fortran .project-preview, .visual-teleport .project-preview, .visual-orbit .project-preview, .visual-zero-corpus .project-preview, .visual-auric .project-preview, .visual-herdr .project-preview, .visual-laconian .project-preview, .visual-anvil .project-preview { object-fit: contain; object-position: center; }
+.card-visual:not(.visual-yu):not(.visual-cha) .project-preview { object-fit: contain; object-position: center; }
 .visual-fortran { background: #101b22; }
 .visual-teleport { background: #101c19; }
 .card-visual:hover .project-preview { transform: scale(1.025); }
@@ -148,6 +148,15 @@ h2 { font-size: clamp(36px, 4vw, 56px); font-weight: 500; line-height: 1.1; lett
 /* A dedicated bookshelf, independent of the project filters. */
 .books-section { padding-top: 10px; }
 .book-feature { display: grid; grid-template-columns: .85fr 1.15fr; align-items: center; gap: 64px; border: 1px solid #35444a; background: #101719; }
+.book-feature + .book-feature { margin-top: 32px; }
+.book-patterns { border-color: #4a4332; background: #181711; }
+.book-patterns .book-art { background: radial-gradient(ellipse at 30% 20%, #8e703829, transparent 80%), #12120d; }
+.book-patterns .book-cover { border-color: #89774f; background: #27251b; }
+.book-patterns .book-cover-label, .book-patterns .book-cover-footer, .book-patterns .book-copy > .eyebrow { color: #d3c6a5; }
+.pattern-weave { position: relative; display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px; aspect-ratio: 723 / 482; padding: 28px 42px; overflow: hidden; background: radial-gradient(ellipse at center, #5f6536, #1d261c); }
+.pattern-weave::before { position: absolute; inset: 20% 12%; content: ""; border: 1px solid #ddc49266; transform: rotate(-18deg); }
+.pattern-weave i { position: relative; border: 1px solid #d6c48c; border-radius: 50%; background: #111b15bb; }
+.pattern-weave i:nth-child(2n) { border-radius: 3px; transform: rotate(45deg) scale(.7); background: #e7cd8a55; }
 .book-art { display: grid; place-items: center; align-self: stretch; padding: 48px; background: radial-gradient(ellipse at 30% 20%, #5b7c8529, transparent 80%), #0b1215; }
 .book-cover { position: relative; display: flex; flex-direction: column; width: min(100%, 340px); min-width: 0; overflow: hidden; border: 1px solid #546873; border-radius: 2px 6px 6px 2px; background: #17252d; box-shadow: -7px 0 0 #070e12, 8px 8px 0 #a6b1af33, 18px 22px 40px #0006; transition: transform .25s; }
 .book-cover:hover { transform: translateY(-4px) rotate(-1deg); }

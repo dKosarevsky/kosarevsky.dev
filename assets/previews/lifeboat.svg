@@ -1,0 +1,32 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="800" viewBox="0 0 1200 800">
+  <defs><radialGradient id="field"><stop stop-color="#193d42"/><stop offset="1" stop-color="#101b22"/></radialGradient></defs>
+  <rect width="1200" height="800" fill="url(#field)"/>
+  <g fill="none" stroke="#95d5cc" stroke-opacity=".07">
+    <path d="M0 620c200-70 360 70 600 0s400-70 600 0M0 660c200-70 360 70 600 0s400-70 600 0M0 700c200-70 360 70 600 0s400-70 600 0"/>
+    <circle cx="900" cy="350" r="272"/><circle cx="900" cy="350" r="232"/>
+  </g>
+  <g font-family="monospace" letter-spacing="3">
+    <text x="70" y="88" fill="#d6ece6" font-size="24">LIFEBOAT</text>
+    <text x="70" y="739" fill="#8fb9b4" font-size="17">ISSUES INTO APPS / READY OFFLINE</text>
+  </g>
+  <g fill="#13282f" stroke="#75b7b2" stroke-width="2">
+    <rect x="130" y="210" width="325" height="122" rx="12"/>
+    <rect x="160" y="359" width="325" height="122" rx="12"/>
+    <rect x="190" y="508" width="325" height="122" rx="12"/>
+  </g>
+  <g fill="none" stroke="#83c2ba" stroke-width="3" stroke-linecap="round">
+    <circle cx="164" cy="244" r="7"/><path d="M190 244h123m-123 29h224m-224 22h167" stroke-opacity=".5"/>
+    <circle cx="194" cy="393" r="7"/><path d="M220 393h147m-147 29h224m-224 22h134" stroke-opacity=".5"/>
+    <circle cx="224" cy="542" r="7"/><path d="M250 542h107m-107 29h224m-224 22h180" stroke-opacity=".5"/>
+  </g>
+  <g fill="none" stroke="#8edbc7" stroke-width="2">
+    <path d="M507 271h58l65 149m-115 0h182m-140 149h28l45-149m44-12 23 12-23 12" stroke-dasharray="5 8"/>
+    <rect x="753" y="187" width="262" height="431" rx="34" fill="#12252b"/>
+    <path d="M847 205h74M856 594h56" stroke-width="4" stroke-linecap="round"/>
+    <rect x="780" y="249" width="208" height="249" rx="11" stroke-opacity=".25"/>
+    <path d="M814 408h140l-25 34h-90Z" fill="#8edbc7" fill-opacity=".12"/>
+    <path d="M884 314v94m-35-20 35-74 35 74Z" fill="#8edbc7" fill-opacity=".08"/>
+    <path d="M824 462c20-12 40 12 60 0s40 12 60 0" stroke-opacity=".5"/>
+  </g>
+  <text x="884" y="548" fill="#a4d5c9" font-family="monospace" font-size="18" text-anchor="middle" letter-spacing="3">TAKE IT WITH YOU</text>
+</svg>

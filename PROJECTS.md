@@ -1,10 +1,10 @@
 # Editorial sources
 
-Selection and copy updated from project-source research dated 2026-10-27, the Orbita addition dated 2026-11-01, and the Zero Corpus addition dated 2026-11-15. The collection includes Herdr Field Guide, Laconian and Agent Anvil, with books in their own section. The homepage presents a personal studio: software, games, research, an open practical book and the Anima Dao music project. Repository documentation and project pages inform the descriptions; the site makes no popularity, store-availability or comparative performance claims.
+Selection and copy updated from project-source research dated 2026-10-27, the Orbita addition dated 2026-11-01, the Zero Corpus addition dated 2026-11-15, and the approved expansion dated 2026-12-06. The collection includes twenty-one projects and two books, with books in their own section. The homepage presents a personal studio: software, games, research, practical books and the Anima Dao music project. Repository documentation and project pages inform the descriptions; the site makes no popularity, store-availability or comparative performance claims.
 
 ## Current projects
 
-The English-only main collection contains thirteen projects in this order.
+The English-only main collection contains twenty-one projects in this order: seven AI / ML projects, five games, four tools and five Research entries.
 
 | Project | Source | Destination and editorial scope |
 | --- | --- | --- |
@@ -14,12 +14,20 @@ The English-only main collection contains thirteen projects in this order.
 | Axiom Spacetime | Private research repository and solver | [Explore research](https://blackhole.kosarevsky.dev/). Explore the mathematics of a wormhole mouth through a public manuscript, detailed derivation and interactive plots. The card uses a screenshot of the public site and shows a Private solver label, with no code link. |
 | Laconian | [Repository](https://github.com/agent-axiom/laconian) | [Open project](https://agent-axiom.github.io/laconian/). One portable Markdown agent skill for concise, complete answers and an open benchmark still in development. The card does not claim measured token, cost or performance savings. Uses the repository’s official banner, locally converted to WebP. |
 | Agent Anvil | [Repository](https://github.com/agent-axiom/agent-anvil) | A CI-first evaluation harness for tool-using agents: scenario suites, model/tool traces, deterministic checks, semantic grading and failure reports. The card uses the repository’s demo-report SVG and links to the repository. No production safety guarantee or unverified adoption claim. |
+| Axiom Edge | [Repository](https://github.com/agent-axiom/axiom-edge) | A mobile AI prototype with OpenAI/Z.AI API-key chat and a local GGUF inference lab. The card links to the repository and uses original abstract SVG artwork. [Release v0.2.0-build.18](https://github.com/agent-axiom/axiom-edge/releases/tag/v0.2.0-build.18) supplies a debug-signed Android ARM64 test APK and an unsigned iOS developer archive; it is not presented as an app-store release. Local inference measurements have not been independently reproduced. |
+| Lifeboat | [Repository](https://github.com/agent-axiom/lifeboat) | [Open project](https://agent-axiom.github.io/lifeboat/). Import GitHub, Jira, Trello or CSV snapshots, review AI-designed workflows and export an independent local app that runs without an AI connection. Labelled as a macOS preview, with original abstract SVG artwork. The [Apple Silicon preview](https://github.com/agent-axiom/lifeboat/releases/tag/v0.1.0-astra-preview) is unsigned and not notarized. No live sync or writeback; the preview does not assert an open-source license. |
 | Orbita | [Public atlas](https://orbit.kosarevsky.dev/) | [Open project](https://orbit.kosarevsky.dev/). An interactive Solar System atlas with calculated planetary positions by date and milestones in space exploration. Listed under Research, with a local abstract orbit illustration and no source-repository link. |
+| YU / Living Jade | [Repository](https://github.com/agent-axiom/yu) | [Explore the English edition](https://agent-axiom.github.io/yu/en/). An illustrated interactive story about jade through mineralogy, history and myth, with a source trail. Listed under Research, with the project's own hero image resized locally to WebP. |
+| CHA / Living Mountain | [Repository](https://github.com/agent-axiom/cha) | [Explore the Russian-language companion](https://agent-axiom.github.io/cha/). Follow pu’er tea from Yunnan through processing and fermentation, including sheng and shu. Listed under Research, with the project's own hero image resized locally to WebP. Historical and laboratory health references are not presented as medical advice. |
+| Parallel Worlds | [Repository](https://github.com/agent-axiom/parallel-worlds) | [Explore the English atlas](https://agent-axiom.github.io/parallel-worlds/?lang=en). Compare civilizations, religions and philosophies through timelines, a world map and guided journeys. Listed under Research, with an original abstract timeline SVG rather than a screenshot. Some inherited records remain incompletely academically verified; a print edition is not presented as released. |
 | ZERO CORPUS | [Public game](https://zero-corpus.kosarevsky.dev/) | [Play online](https://zero-corpus.kosarevsky.dev/). A psychological 3D horror game, titled «Нулевой корпус» on its Russian homepage. The premise is a research building that vanished ten years ago and a recording with the protagonist’s voice. Uses an actual screenshot of the public main menu. No source-repository link is assumed. |
 | AURIC OATH | No verified repository link | [Play online](https://auricoath.kosarevsky.dev/). A side-view action platformer with six citadel missions, hidden relics, moving platforms and the Ash Warden boss. The card uses a real gameplay screenshot and links to the playable site, with no guessed source link. |
+| Astro Courier | [Repository](https://github.com/agent-axiom/astro-courier) | [Play online](https://agent-axiom.github.io/astro-courier/). A browser space-delivery arcade with cargo, fuel, hazards and controlled landings. The card uses original abstract SVG artwork. The AI Enemy Director is optional; the portfolio review verified public availability without a complete game playthrough. |
 | Salvo | [Repository](https://github.com/agent-axiom/agents-salvo) | [Play online](https://agent-axiom.github.io/agents-salvo/). Battleship with local play, online matches and an agent mode. |
 | Aximo | [Repository](https://github.com/agent-axiom/aximo) | [Interactive API demo](https://ifif-aximo.hf.space/docs/). A local, CPU-first speech recognition API written in Rust, with HTTP and WebSocket access. It is not an AI agent framework. |
 | albu-mcp | [Repository](https://github.com/dKosarevsky/albu-mcp) | Community MCP integration for AlbumentationsX, with image-augmentation previews, visual refinement and pipeline export. The project is not presented as an official AlbumentationsX product. |
+| ShapeWitness | [Repository](https://github.com/agent-axiom/shapewitness) | A Python utility for small fixtures made from real JSONL records, retaining missing fields, nulls and mixed types with explainable structural coverage. [PyPI version 0.1.3](https://pypi.org/project/shapewitness/) is published with Alpha development status. Selection is deterministic structural coverage, not statistical representativeness or a schema guarantee. The card uses original abstract SVG artwork. |
+| StreamSplit | [Repository](https://github.com/agent-axiom/streamsplit) | Test streaming parsers against different byte/chunk boundaries and reduce failing partitions into exact replay fixtures. [npm version 0.1.0](https://www.npmjs.com/package/@agent-axiom/streamsplit) is published. A pass covers the tested schedules, not every possible partition or protocol correctness. The card uses original abstract SVG artwork. |
 | ajpegli | [Repository](https://github.com/dKosarevsky/ajpegli) | JPEG-to-NumPy loading with Google jpegli. The copy makes no speed comparison with other libraries. |
 
 A MOVE AGO, Herdr Field Guide, microgpt-fortran and Axiom Spacetime are the four featured entries. A MOVE AGO, Herdr Field Guide, Axiom Spacetime, ZERO CORPUS, AURIC OATH and Salvo use screenshots. The Fortran project uses local abstract artwork. Public source links are included where verified; a public project site does not require a source-repository link. Aximo's primary link opens an interactive API demo, while albu-mcp and ajpegli link directly to their repositories.
@@ -34,29 +42,27 @@ AURIC OATH's public homepage and runtime establish the branding and six-mission 
 
 ## Books
 
-Agent Architecture has moved out of the selected-project collection into its own Books section, between Projects and Music, with a header navigation link. The existing illustration is used in a styled book feature. [Read online](https://agent-axiom.github.io/agent-arch/) and [GitHub source](https://github.com/agent-axiom/agent-arch) remain public. The copy describes a practical book on AI agent architecture without claiming a print edition. Keep #project-book as a legacy anchor; Books is not affected by project filters or counted in the thirteen projects.
+The Books section contains two books between Projects and Music, with a header navigation link. Neither book is affected by project filters or counted in the twenty-one projects.
+
+Agent Architecture uses the existing illustration in a styled book feature. [Read online](https://agent-axiom.github.io/agent-arch/) and [GitHub source](https://github.com/agent-axiom/agent-arch) remain public. The copy describes a practical book on AI agent architecture without claiming a print edition. Keep #project-book as a legacy anchor.
+
+AI Agent Design Patterns is an eighteen-chapter Russian-language online draft about choosing and implementing agent patterns, with runnable code and reproducible experiments. The card links to the [public reading site](https://agent-axiom.github.io/agent-patterns-site/) and its [website source](https://github.com/agent-axiom/agent-patterns-site). The manuscript repository is private and is not linked. The original book-cover pattern is decorative artwork. Keep the online-draft and Russian-language labels; do not imply a completed or printed edition.
 
 ## Music
 
 Anima Dao is the owner's music project, created with AI. The site does not assign an unverified genre, claim playback is available in every region, or promise full-track playback in the embedded player.
 
-The Spotify player loads only after an explicit click. The explanatory copy says Spotify may offer previews, and direct Spotify and YouTube Music links provide another way to open the artist's music. The music section is separate from the thirteen project entries and the Books section.
+The Spotify player loads only after an explicit click. The explanatory copy says Spotify may offer previews, and direct Spotify and YouTube Music links provide another way to open the artist's music. The music section is separate from the twenty-one project entries and the Books section.
 
 ## Editorial shortlist
 
-These are candidates for a future selection, not entries displayed on the homepage:
+This remains a candidate for a future selection, not an entry displayed on the homepage:
 
-- **Agent patterns book:** a separate online draft at https://agent-axiom.github.io/agent-patterns-site/; a strong next Books entry, explicitly labelled as a draft.
-- **Axiom Edge:** a mobile LLM application and local-inference lab; public Android release, prototype/beta scope.
-- **Lifeboat:** issue exports to offline applications; macOS ARM64 preview, without live sync.
-- **ShapeWitness:** published Python utility for small JSONL fixtures preserving structural edge cases.
-- **StreamSplit:** published JavaScript utility for chunk-boundary testing and reduced replay fixtures.
-- **Astro Courier:** a playable space-delivery game; a candidate for expanding Games.
-- **YU / Living Jade, Parallel Worlds and keys-214:** public interactive/educational sites worth considering for Research or Tools.
+- **214 Kangxi radicals:** a Russian-language study tool at https://agent-axiom.github.io/keys-214/, with [public source](https://github.com/agent-axiom/keys-214), search, flashcards, spaced repetition and progress export. No cloud synchronization is claimed.
 
-These candidates are not added automatically. Installation, complete game playthroughs and independently reproduced performance results are outside this portfolio review.
+Candidates are not added automatically. Installation, complete game playthroughs and independently reproduced performance results are outside this portfolio review.
 
-Recheck their current state, public access and destinations before adding them to the active collection.
+Recheck the current state, public access and destination before adding it to the active collection.
 
 ## Earlier experiments
 
@@ -71,7 +77,7 @@ This is an editorial change on the website. It does not mean the repositories ha
 
 ## Updating
 
-Edit `assets/projects.js` to maintain the thirteen selected projects and their English descriptions. Edit `index.html` for the Books collection, navigation and homepage copy and `assets/app.js` for generated action labels, controls and player status. Edit `404.html` for the not-found page.
+Edit `assets/projects.js` to maintain the twenty-one selected projects and their English descriptions. Edit `index.html` for the two-book collection, navigation and homepage copy and `assets/app.js` for generated action labels, controls and player status. Edit `404.html` for the not-found page.
 
 Treat the public destination and source visibility separately. A project may have a public `url` without a `source` field. Set `privateSource` only when the source is known to be private; the renderer labels this Private source when a public destination exists, or Private project when no destination is available.
 
