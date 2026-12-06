@@ -35,6 +35,22 @@ export const projects = [
     description: 'Explore the mathematics of a wormhole mouth through a public manuscript, detailed derivation and interactive plots.',
   },
   {
+    id: 'laconian', name: 'Laconian', category: 'ai', tags: ['AGENT SKILL', 'CONCISE ANSWERS', 'BENCHMARK'],
+    preview: './assets/previews/laconian.webp',
+    action: 'launch',
+    source: 'https://github.com/agent-axiom/laconian',
+    url: 'https://agent-axiom.github.io/laconian/',
+    description: 'A portable Markdown skill for concise, complete answers. Read the principles and explore a benchmark still in development.',
+  },
+  {
+    id: 'anvil', name: 'Agent Anvil', category: 'ai', tags: ['AGENT EVALS', 'TOOL SAFETY', 'CI'],
+    preview: './assets/previews/agent-anvil.svg',
+    action: 'source',
+    source: 'https://github.com/agent-axiom/agent-anvil',
+    url: 'https://github.com/agent-axiom/agent-anvil',
+    description: 'Evaluate tool-using agents in CI. Run scenario suites, inspect traces and catch tool-call and workflow failures before release.',
+  },
+  {
     id: 'orbit', name: 'Orbita', category: 'research', tags: ['ASTRONOMY', 'SOLAR SYSTEM', 'TIMELINE'],
     preview: './assets/previews/orbita.svg',
     action: 'launch',

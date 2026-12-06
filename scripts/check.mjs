@@ -15,10 +15,10 @@ const notFound = await read('404.html');
 assert.match(notFound, /<html lang="en">/, 'The 404 page must be in English');
 assert.doesNotMatch(html + notFound + app + css, /data-(?:lang|i18n)\b|kosarevsky-language|lang=(?:ru|zh)|(?:i18n|locale)\.js/, 'Language switching must be removed');
 assert.doesNotMatch(html + notFound + app, /[\p{Script=Cyrillic}\p{Script=Han}]/u, 'Public copy must be English only');
-assert.equal(projects.length, 11);
-assert.deepEqual(projects.map((p) => p.id), ['chess', 'herdr', 'fortran', 'teleport', 'orbit', 'zero-corpus', 'auric', 'salvo', 'aximo', 'mcp', 'jpeg']);
-assert.match(html, /<sup>11<\/sup>/);
-assert.match(html, /id="project-count">11 PROJECTS</);
+assert.equal(projects.length, 13);
+assert.deepEqual(projects.map((p) => p.id), ['chess', 'herdr', 'fortran', 'teleport', 'laconian', 'anvil', 'orbit', 'zero-corpus', 'auric', 'salvo', 'aximo', 'mcp', 'jpeg']);
+assert.match(html, /<sup>13<\/sup>/);
+assert.match(html, /id="project-count">13 PROJECTS</);
 assert.equal(new Set(projects.map((p) => p.id)).size, projects.length, 'Project IDs must be unique');
 for (const project of projects) {
   assert.ok(['tools', 'games', 'ai', 'research'].includes(project.category));
@@ -53,6 +53,9 @@ assert.equal(projects.find((p) => p.id === 'auric').url, 'https://auricoath.kosa
 assert.equal(projects.find((p) => p.id === 'zero-corpus').url, 'https://zero-corpus.kosarevsky.dev/');
 assert.equal(projects.find((p) => p.id === 'herdr').url, 'https://herdr.kosarevsky.dev/en/');
 assert.equal(projects.find((p) => p.id === 'herdr').category, 'ai');
+assert.equal(filterProjects('ai').length, 6);
+assert.equal(projects.find((p) => p.id === 'laconian').url, 'https://agent-axiom.github.io/laconian/');
+assert.equal(projects.find((p) => p.id === 'anvil').url, 'https://github.com/agent-axiom/agent-anvil');
 assert.ok(!projects.some((p) => p.id === 'book'), 'The book must live outside project filters');
 const booksSection = html.match(/<section\b[^>]*id="books"[^>]*>[\s\S]*?<\/section>/)?.[0];
 assert.ok(booksSection, 'Books needs its own section');
