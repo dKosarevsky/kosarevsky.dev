@@ -7,7 +7,7 @@ const storage = {
   get(key) { try { return localStorage.getItem(key); } catch { return null; } },
   set(key, value) { try { localStorage.setItem(key, value); } catch { /* Private mode works without persistence. */ } },
 };
-const actionLabels = { play: 'Play game', read: 'Read the book', research: 'Explore research', launch: 'Open project', source: 'View source' };
+const actionLabels = { play: 'Play game', guide: 'Read the guide', research: 'Explore research', launch: 'Open project', source: 'View source' };
 let activeFilter = 'all';
 const reduced = matchMedia('(prefers-reduced-motion: reduce)');
 let motionEnabled = storage.get('kosarevsky-motion') !== 'off' && !reduced.matches;

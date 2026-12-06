@@ -10,13 +10,12 @@ export const projects = [
     description: 'Work backwards from a chess position to find the last move. Try the daily puzzle or explore the archive.',
   },
   {
-    id: 'book', name: 'Agent Architecture', category: 'ai', tags: ['BOOK', 'AI AGENTS', 'ARCHITECTURE'],
+    id: 'herdr', name: 'Herdr Field Guide', category: 'ai', tags: ['AI AGENTS', 'TDD', 'WORKFLOWS'],
     featured: true,
-    preview: './assets/previews/book.jpg',
-    action: 'read',
-    source: 'https://github.com/agent-axiom/agent-arch',
-    url: 'https://agent-axiom.github.io/agent-arch/',
-    description: 'A practical book on AI agent architecture. Read it online and use it to design your own systems.',
+    preview: './assets/previews/herdr.webp',
+    action: 'guide',
+    url: 'https://herdr.kosarevsky.dev/en/',
+    description: 'Build better agent workflows with TDD, independent reviews and Git worktrees. Explore practical configurations in this independent Herdr guide.',
   },
   {
     id: 'fortran', name: 'microGPT in Fortran', category: 'ai', tags: ['FORTRAN', 'GPT', 'FROM SCRATCH'],
