@@ -3,9 +3,10 @@ from collections import defaultdict, Counter
 import json
 import re
 import networkx as nx
+from atlas_signals import BOOK, GAME
 
 TECH = {
-    'pip:streamlit':'Streamlit', 'pip:django':'Django', 'cargo:pyo3':'PyO3',
+    'pip:pandas':'pandas', 'pip:streamlit':'Streamlit', 'pip:django':'Django', 'cargo:pyo3':'PyO3',
     'pip:onnxruntime':'ONNX Runtime', 'cargo:ort':'ONNX Runtime', 'npm:onnxruntime-web':'ONNX Runtime',
     'pip:fastapi':'FastAPI', 'pip:torch':'PyTorch', 'pip:polars':'Polars', 'pip:pydantic':'Pydantic',
     'npm:three':'Three.js', 'npm:react':'React', 'npm:next':'Next.js', 'pip:numpy':'NumPy',
@@ -102,7 +103,15 @@ def phrases(docs, fields, concepts, similarity):
     candidates = defaultdict(dict)
     graph = nx.Graph()
     for i,(doc,parts) in enumerate(zip(docs,fields)):
-        for rank,part in enumerate(parts):
+        # Score module paths and documentation headings separately. Never join
+        # words across filenames or publish raw lines or arbitrary identifiers.
+        extras=[]
+        for path,body in sorted(doc['files'].items()):
+            if path.endswith('.md'):
+                extras.extend(re.findall(r'^#{1,3} ([a-zA-Z -]{7,64})$',body[:6000],re.M)[:5])
+            elif re.search(r'\.(py|ts|js|rs|tsx|mjs)$',path):
+                extras.append(path.rsplit('/',1)[-1].split('.')[0])
+        for rank,part in enumerate([*parts,*[re.sub('[-_]',' ',s.lower()) for s in extras[:16]]]):
             words=part[:500].split()
             pairs=Counter(' '.join((a,b)) for a,b in zip(words,words[1:])
                           if a not in STOP and b not in STOP and a!=b and
@@ -110,7 +119,7 @@ def phrases(docs, fields, concepts, similarity):
             for term,n in pairs.items():
                 a,b=term.split()
                 graph.add_edge(a,b,weight=graph.get_edge_data(a,b,{}).get('weight',0)+n)
-                candidates[term][i]=max(candidates[term].get(i,0),min(2,n)+2-rank)
+                candidates[term][i]=max(candidates[term].get(i,0),min(2,n)+(2-rank if rank<3 else 1))
     terms=[t for t,idx in candidates.items() if 2<=len(idx)<=10 and sum(idx.values())>=4]
     if not terms:
         return {}
@@ -129,14 +138,17 @@ def phrases(docs, fields, concepts, similarity):
         members={docs[x]['id'] for x in candidates[term] if matrix[i][offsets[x]]>=.42}
         if len(members)<2 or term in ('anima dao','web interface','built around'):
             continue
-        target=term.capitalize()
-        for j,label in enumerate(anchors):
+        if re.search(r'\b(?:how|very|still|built|their|usage|running|next|link|live|only|builds|useful|about|here|current|these|other|same|has|have|will|both|new|should|does|also|then|not|any|before|after|now|when|such|cli dependencies|agent anvil|agent architecture)\b',term):
+            continue
+        alias={'dependencies checking':'Dependency analysis','eval harness':'Agent evaluation'}.get(term)
+        target=alias or term.capitalize()
+        for j,label in enumerate([] if alias else anchors):
             words=set(term.split()) & set(label.lower().split())
             if label.lower()==term or (matrix[i][len(terms)+j]>=.83 and (words or members.intersection(concepts[label]))):
                 target=label
                 break
         if target not in concepts:
-            if len(additions)>=8 or any(members<=set(ids) for ids in concepts.values()):
+            if len(additions)>=8 or any(members==set(ids) for ids in concepts.values()):
                 continue
             concepts[target]=[]
         extra=sorted(members-set(concepts[target]))
@@ -148,7 +160,6 @@ def phrases(docs, fields, concepts, similarity):
 
 def families(concepts, systems, edges):
     """A new thematic cluster needs a shared name and an independent second signal."""
-    import networkx as nx
     assigned={n for group in systems.values() for n in group}
     shared=Counter()
     for label,members in concepts.items():
@@ -180,11 +191,19 @@ def formats(docs, fields, groups):
     for doc,parts in zip(docs,fields):
         id=doc['id']
         text=' '.join(parts[:2])+' '+parts[2][:200]
-        if re.search(r'\b(book|textbook|книга|учебник)\b',' '.join(parts[:2])) or (
+        if GAME.search(text) and groups[id]==1:
+            result[id]='Game'
+        elif (BOOK.search(' '.join(parts[:2])) and groups[id]!=1) or (
                 groups[id]==3 and re.search(r'\b(book|textbook|книга|учебник)\b',parts[2][:150])):
             result[id]='Book'
         elif re.search(r'\b(music i compose|original music|music album|artist discography)\b',text):
             result[id]='Creative work'
         elif re.search(r'\b(planned|planning stage|design proposal)\b',text):
             result[id]='Design'
+        elif re.search(r'\b(reference agent|demo project|sample app|example implementation)\b',text):
+            result[id]='Example'
+        elif groups[id]==3 and re.search(r'\b(semester|семестр|coursework|course project|exercises|graduate qualification)\b',text):
+            result[id]='Coursework'
+        elif re.search(r'\b(prototype|proof of concept|experimental implementation)\b',text):
+            result[id]='Prototype'
     return result

@@ -130,6 +130,12 @@ const bytes = (await stat(path.join(root, 'index.html'))).size + (await Promise.
 const sceneGzipBytes = gzipSync(await readFile(scenePath)).length;
 const atlasBytes = (await Promise.all(files.filter(file => /\/atlas(?:-\w+)?\.js$/.test(file))
   .map(async file => gzipSync(await readFile(file)).length))).reduce((a,b) => a+b,0);
+const evidence=await readFile(path.join(root,'assets/evidence.json'));
+const [digest,proof]=JSON.parse(evidence);
+assert.match(await readFile(path.join(root,'assets/atlas-index.js'),'utf8'),new RegExp('"sources":"'+digest+'"'));
+assert.ok(Object.values(proof.revisions).every(s=>/^[a-f0-9]{40}$/.test(s)));
+assert.ok(gzipSync(evidence).length<6*1024,'Lazy evidence budget');
+console.log('On-demand source citations (gzip bytes)',gzipSync(evidence).length);
 const routes = gzipSync(await readFile(path.join(root,'assets/atlas-explore.js'))).length;
 const panel = gzipSync(await readFile(path.join(root,'assets/atlas-panel.js'))).length;
 const initial=atlasBytes-routes-panel;

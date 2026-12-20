@@ -27,34 +27,55 @@ export function galaxies(graph,month) {
     }
     sky.push(g);
   }
-  for (const h of graph.systems) {
+  for (const h of [...graph.systems.filter(h=>!h.name.endsWith(' collection')),
+                   ...graph.collections,...graph.systems.filter(h=>h.name.endsWith(' collection'))]) {
     if (h.type!=='Collection' || h.children.filter(n=>!assigned.has(n.id)).length>=2) add(h);
   }
   for (const [name,sets] of [['Independent AI',[0]],['Learning',[3]],['Studio',[1,2,4]],['Data & systems',[6]],['Engineering',[5,7]]]) {
     add({id:'Sky:'+name,name,kind:'Region',group:sets[0],hub:true,
       children:graph.roots.filter(n=>n.role && sets.includes(n.group))});
   }
-  // A bridge keeps every reason and an actual traversable route.
+  // Keep the strongest concrete path per reason, including both directions.
   const bridges=new Map();
-  function connect(a,b,label,via) {
-    const x=homes.get(a),y=homes.get(b);
+  function connect(a,b,label,score,via) {
+    let x=homes.get(a),y=homes.get(b);
     if (!x || !y || x===y) return;
-    const key=[x.id,y.id].sort().join('|');
-    if (!bridges.has(key)) bridges.set(key,[x,y,[],via?[a,via,b]:[a,b]]);
-    const labels=bridges.get(key)[2];
-    if (!labels.includes(label)) labels.push(label);
+    if (x.id>y.id) { [x,y]=[y,x]; [a,b]=[b,a]; }
+    const key=x.id+'|'+y.id;
+    if (!bridges.has(key)) bridges.set(key,[x,y,new Map()]);
+    const choices=bridges.get(key)[2];
+    const path=via?[a,via,b]:[a,b], prior=choices.get(label);
+    if (!prior || score>prior.score || score===prior.score && path.join()<prior.path.join()) {
+      choices.set(label,{label,path,score});
+    }
   }
-  for (const [a,b] of graph.edges.slice(0,graph.count)) connect(a,b,graph.byId.get(a).name+' ↔ '+graph.byId.get(b).name);
+  const rank=new Map();
+  for (const [a,b,kind,weight] of graph.edges) {
+    if (kind==='concept') rank.set(a+'|'+b,weight);
+    else if (kind!=='tech') connect(a,b,graph.byId.get(a).name+' ↔ '+graph.byId.get(b).name,weight);
+  }
   for (const c of graph.concepts) {
-    const ids=[...new Map(c.children.map(n=>[homes.get(n.id),n.id])).values()];
-    ids.forEach((a,i)=>ids.slice(i+1).forEach(b=>connect(a,b,c.name,c.id)));
+    // One best-supported representative per home avoids quadratic work within a galaxy.
+    const reps=new Map();
+    for (const n of c.children) {
+      const g=homes.get(n.id), old=reps.get(g);
+      const score=rank.get(n.id+'|'+c.id)+(n.preview?3:0)-(n.role==='Design'?4:0);
+      if (!old || score>old.score || score===old.score && n.id<old.id) reps.set(g,{id:n.id,score});
+    }
+    const ids=[...reps.values()];
+    ids.forEach((a,i)=>ids.slice(i+1).forEach(b=>connect(a.id,b.id,c.name,(a.score+b.score)/2,c.id)));
   }
   graph.sky=sky.sort((a,b)=>a.center[1]-b.center[1] || a.center[0]-b.center[0]);
-  graph.bridges=[...bridges.values()].sort((a,b)=>b[2].length-a[2].length);
-  for (const [a,b,labels,path] of graph.bridges) {
-    a.portals.push([b,labels,path]);
-    b.portals.push([a,labels,[...path].reverse()]);
+  graph.bridges=[];
+  for (const [key,[a,b,choices]] of bridges) {
+    const ranked=[...choices.values()].sort((x,y)=>y.score-x.score || x.label.localeCompare(y.label,'en'));
+    const labels=[...choices.keys()], strength=Math.min(1,(ranked[0].score+10*(labels.length-1))/100);
+    graph.bridges.push([a,b,labels,ranked[0].path,strength,key]);
+    a.portals.push([b,ranked,strength]);
+    b.portals.push([a,ranked.map(r=>({...r,path:[...r.path].reverse()})),strength]);
   }
+  graph.bridges.sort((a,b)=>b[2].length-a[2].length || b[4]-a[4] || a[5].localeCompare(b[5],'en'));
+  for (const g of sky) g.portals.sort((a,b)=>b[2]-a[2] || a[0].id.localeCompare(b[0].id,'en'));
   for (const g of sky) {
     // Show intersections as an intermediate zoom level. Keep peer galaxies reachable.
     const seen=new Set();
@@ -94,7 +115,7 @@ export function createSky(canvas,select) {
   const ctx=canvas.getContext('2d',{alpha:false});
   if (!ctx) return null;
   let graph,w,h,frame=0,last=0,t=0,visible=true,moving=false,hot,drag,turn=0,pitch=0,flight;
-  let hits=[];
+  let hits=[],started=0;
   const layers=new Map();
   const hint=canvas.parentNode.querySelector('.atlas-hint');
   function request() {
@@ -148,25 +169,34 @@ export function createSky(canvas,select) {
       const y=31+ch*(Math.floor(i/cols)+.44+Math.cos(key+t*.13)*.047+pitch*(depth-.5)*.2);
       positions.set(g,{g,key,x,y,r:radius*(.68+.32*Math.min(1,Math.sqrt(g.children.length/8)))*(hot===g?1.14:1)});
     }
-    for (const [a,b,reasons] of bridges) {
-      ctx.lineWidth=.65+Math.min(2,reasons.length*.35);
+    const age=Math.min(1,(t-started)*2);
+    for (const [a,b,,,strength,key] of bridges) {
+      const fresh=graph.newArcs?.has(key) && age<1;
+      ctx.lineWidth=.35+strength*1.65+(fresh?2*(1-age):0);
+      ctx.setLineDash(strength<.64?[3,6]:[]);
       const p=positions.get(a),q=positions.get(b);
       const active=hot===a||hot===b;
-      ctx.strokeStyle=a.color+(active?'b0':hot?'09':reasons.length>1?'52':'25');
+      ctx.strokeStyle=fresh?'#eaffbd':a.color+(active?'c0':hot?'09':strength>.8?'70':strength>=.64?'42':'27');
       const mx=(p.x+q.x)*.5+(p.y-q.y)*.17,my=(p.y+q.y)*.5+(q.x-p.x)*.17;
       ctx.beginPath();ctx.moveTo(p.x,p.y);ctx.quadraticCurveTo(mx,my,q.x,q.y);ctx.stroke();
-      const f=(noise(p.key)+t*.115)%1,u=1-f;
+      ctx.setLineDash([]);
+      const f=(noise(p.key+q.key)+t*(.06+.08*strength))%1,u=1-f;
       if (active) {
         const x=(p.x+q.x+2*mx)/4,y=(p.y+q.y+2*my)/4;
         light(x,y,17,b.color,.52);
         ctx.beginPath();ctx.ellipse(x,y,7,3,t*1.3+q.key,0,tau);
         ctx.fillStyle='#040811';ctx.fill();ctx.stroke();
       }
-      light(u*u*p.x+2*u*f*mx+f*f*q.x,u*u*p.y+2*u*f*my+f*f*q.y,active?6:2,a.color);
+      if (active || strength>=.64) light(u*u*p.x+2*u*f*mx+f*f*q.x,u*u*p.y+2*u*f*my+f*f*q.y,active?8:5*strength,a.color);
     }
     for (const {g,x,y,key,r} of positions.values()) {
       if (layers.size>36) layers.delete(layers.keys().next().value);
       if (!layers.has(g.id)) layers.set(g.id,spiral(g.color,key));
+      if (graph.newHomes?.has(g.id) && age<1) {
+        ctx.strokeStyle=g.color;
+        ctx.globalAlpha=1-age;
+        ctx.beginPath();ctx.arc(x,y,r*(.5+age),0,tau);ctx.stroke();ctx.globalAlpha=1;
+      }
       ctx.save();ctx.translate(x,y);ctx.rotate(noise(key+4)*1.9-1+turn*.2);
       ctx.scale(1,.46+.17*Math.sin(key+pitch));
       ctx.rotate(t*.065+turn);
@@ -252,6 +282,7 @@ export function createSky(canvas,select) {
   };
   return {
     show(next,trip) {
+      if (graph!==next) started=t;
       graph=next;flight=trip;canvas.hidden=false;hot=drag=null;
       hint.textContent=trip?'Flight in progress':'Drag to orbit · Select a galaxy';
       resize();

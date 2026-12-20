@@ -76,7 +76,24 @@ if __name__ == '__main__':
             if list(result['topics'].values()) != [1, 1, 3, 4, 4, 2] or result['edges']:
                 raise ValueError('Unexpected E5 classifications or spurious connections')
         else:
-            result=build(json.load(sys.stdin), similarity)
+            docs=json.load(sys.stdin)
+            # Hold out the public repository's editorial description, site and name.
+            # Report predictions now, before a future edit can influence the baseline.
+            raw=[{**d,'copy':'','html':'','name':d['repo'].split('/')[-1]} if d.get('repo') else d for d in docs]
+            from atlas_knowledge import evidence, ANCHORS, infer, classify
+            inputs=[d for d in raw if d.get('repo') and not d.get('stub')]
+            if inputs:
+                fields=[evidence(d) for d in inputs]
+                mat=similarity(['. '.join(f) for f in fields]+ANCHORS)
+                checks=[]
+                for i,d in enumerate(inputs):
+                    guess=infer(d,fields[i],mat[i][len(inputs):],classify)
+                    if 'label' in d:
+                        checks.append(guess==d['label'])
+                    else:
+                        print('Unreviewed repository',d['id'],'raw prediction',guess,file=sys.stderr)
+                print(f'Repository-only agreement {sum(checks)}/{len(checks)}',file=sys.stderr)
+            result=build(docs, similarity)
             correct,total,supported,count=result['audit']
             print(f'Leave-one-out agreement {correct}/{total}, independent concept support {supported}/{count}',file=sys.stderr)
             if total>=50 and (correct<total*.75 or supported<count*.65):

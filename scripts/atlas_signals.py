@@ -4,6 +4,10 @@ import re
 import networkx as nx
 
 
+BOOK = re.compile(r"\b(?:book(?! (?:a |an |the |your |my |our |now|online|tickets?|rooms?|flights?|appointments?))|textbook|учебник|книга)\b")
+GAME = re.compile(r"\b(?:(?:browser|arcade|playable|mobile|multiplayer|puzzle|video|online|heist|horror|chess|strategy) game|game (?:about|where|for))\b")
+
+
 def infer(doc, fields, scores, classify):
     """Prefer an explicit medium or task over incidental mentions in a README."""
     title, intro, body = fields
@@ -11,8 +15,14 @@ def infer(doc, fields, scores, classify):
     text = main+' '+body[:300]
     if re.search(r'\b(personal portfolio|personal projects and games|profile readme)\b',main):
         return 7
-    if re.search(r'\b(book|textbook|учебник|книга|flashcards|spaced repetition)\b',main):
+    if doc.get('repo') and len(set(doc['repo'].lower().split('/')))==1:
+        return 7
+    if GAME.search(main) and not re.search(r'\b(?:book|tutorial|course) (?:about|on|for)\b',main):
+        return 1
+    if BOOK.search(main) or re.search(r"\b(flashcards|spaced repetition|graduate qualification work|учебный проект)\b",main):
         return 3
+    if re.search(r'\bbook (?:a|an|the|your|my|our) \w+',main):
+        return 5
     if re.search(r'\b(airflow|smtp|network programming|data engineering|компьютерные сети)\b',text):
         return 6
     if re.search(r'\b(modelling labs|mathematical modelling|opencv labs|interactive story|civilizations)\b',text):
@@ -25,7 +35,7 @@ def infer(doc, fields, scores, classify):
         return 4
     if re.search(r'\b(mcp|ai agents?|personal assistant|coding agents?|learned tta|agent evals?|agent anvil)\b',main):
         return 0
-    if re.search(r'\b(cli|toolkit|library|dependency health|schema inference|file converter|image loading|hiring|build context|issue exports|data quality|test fixtures|stream parser|django|downloader|parsers|npx card|web dev|bindings|python package|offline app)\b',text):
+    if re.search(r'\b(cli|toolkit|library|transforming app|dependency health|schema inference|file converter|image loading|hiring|build context|issue exports|data quality|test fixtures|stream parser|django|downloader|parsers|npx card|web dev|bindings|python package|offline app)\b',text):
         return 5
     group = classify(fields,scores)
     if group==7 and any(p in doc['files'] for p in ('pyproject.toml','Cargo.toml','package.json')) and len(intro+body)>40:
@@ -62,7 +72,10 @@ TERMS = {
     'Text processing':r'countwords|countlines|лишних пробелов|remove extra spaces',
     'University courses':r'семестр|engineering fundamentals lab|infosec labs|course project|bmstu',
     'Programming exercises':r'first steps(?! in data)|learn more|web labs|лишних пробелов|домашние задания',
-    'Agent collaboration':r'agents forum|independent reviews|human or ai|collaborative agents',
+    'Agent collaboration':r'collaborative projects|collaborative agents|agent teams',
+    'Agent environments':r'agents forum|agent mode|human or ai|human and ai player|synthetic agent anvil scenarios|scenarios for agents|agent environments?',
+    'Model benchmarking':r'benchmarks and evals|llm benchmark|benchmark still in development|benchmark first lab|benchmarks for compact',
+    'Code review':r'independent reviews|code review|review agents?',
     'Network programming':r'компьютерные сети|smtp client|highload server',
     'Data collection':r'crawler|video downloader|web scraper',
     'Modelling':r'modelling labs|math modelling',
@@ -89,7 +102,7 @@ TERMS = {
 TOOLS = {'PyO3':'Rust & Python','AlbumentationsX':'Image augmentation','OpenCV':'Image processing',
          'FastAPI':'Web APIs','PyTorch':'Deep learning','Django':'Web applications','SQLAlchemy':'Databases'}
 SECTIONS = {
-    'Agent systems':'Agent design|Agent evaluation|Agent reliability|Agent collaboration|Agent tools|Agent skills|LLM evaluation|Prompt engineering|Language models|Local inference',
+    'Agent systems':'Agent design|Agent evaluation|Agent reliability|Agent collaboration|Agent environments|Model benchmarking|Code review|Agent tools|Agent skills|LLM evaluation|Prompt engineering|Language models|Local inference',
     'Sound & music':'Voice interfaces|Voice & sound|Music|Speech recognition|Generative audio',
     'Games':'Agent games|Browser games|Puzzle & strategy|Multiplayer|Arcade games|Narrative worlds',
     'Research & culture':'Space & physics|Scientific storytelling|Space & flight|Interactive atlases|Cultural history|Chinese culture|Digital humanities|Interactive storytelling|Interactive visualization|Modelling',

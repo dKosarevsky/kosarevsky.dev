@@ -1,5 +1,6 @@
 import { writeFile, appendFile } from 'node:fs/promises';
 import { execFileSync } from 'node:child_process';
+import { delivery } from './atlas-delivery.mjs';
 import { collect } from './atlas-sources.mjs';
 import { pathToFileURL } from 'node:url';
 import { setTimeout as delay } from 'node:timers/promises';
@@ -19,7 +20,7 @@ async function request(url, token) {
         headers: token ? { Authorization: 'Bearer ' + token } : {},
         signal: AbortSignal.timeout(20000), redirect: 'error',
       });
-      if (res.status === 409 && new URL(url).pathname.endsWith('/git/trees/HEAD')) return {tree:[]};
+      if (res.status === 409 && new URL(url).pathname.endsWith('/commits')) return [];
       if (!res.ok) throw new Error('HTTP ' + res.status);
       const body = await res.json();
       if (body.incomplete_results === true) throw new Error('GitHub search timed out');
@@ -248,22 +249,31 @@ async function main() {
   const data = await githubIndex(sites, githubReader(GITHUB_TOKEN), metadata);
   console.log('GitHub: %d repositories, %d gists, %d external repositories',data.repos.length,data.snippets.length,data.activity.length);
   async function inventory(repo) {
-    const tree = await request(github+'/repos/'+repo+'/git/trees/HEAD?recursive=1',GITHUB_TOKEN);
+    const commits = await request(github+'/repos/'+repo+'/commits?per_page=100',GITHUB_TOKEN);
+    if (!commits.length) return {paths:[]};
+    const sha=commits[0].sha;
+    const treeId=commits[0].commit.tree.sha;
+    if (![sha,treeId].every(s=>/^[0-9a-f]{40}$/.test(s))) throw Error('Missing public revision');
+    const tree = await request(github+'/repos/'+repo+'/git/trees/'+treeId+'?recursive=1',GITHUB_TOKEN);
     if (tree.truncated) console.warn('Partial file inventory for '+repo);
     if (tree.tree.length) {
       const i = data.repos.findIndex(([owner,name])=>owners[owner]+'/'+name===repo);
-      const commits = await request(github+'/repos/'+repo+'/commits?per_page=100',GITHUB_TOKEN);
       const counts = activityMonths(data.dates[i][0],commits.map(c=>c.commit?.committer?.date));
       if (Object.keys(counts).length) data.dates[i].push(counts);
     }
-    return tree.tree.filter(f=>f.type==='blob').map(f=>f.path);
+    return {sha,paths:tree.tree.filter(f=>f.type==='blob').map(f=>f.path)};
   }
   const documents = await collect(data,metadata,undefined,GITHUB_TOKEN ? inventory : undefined);
   data.knowledge = JSON.parse(execFileSync('python3', ['-B','scripts/atlas-model.py'], {
     input: JSON.stringify(documents), encoding:'utf8', timeout:120000,
     env: {PATH: process.env.PATH, LD_LIBRARY_PATH: process.env.LD_LIBRARY_PATH, ATLAS_MODEL: process.env.ATLAS_MODEL || 'qa/semantic/e5'},
   }));
-  const {topics,edges,concepts,systems} = data.knowledge;
+  const {topics,edges,concepts,systems,cuts} = data.knowledge;
+  if (GITHUB_TOKEN && documents.some(d=>d.repo && !d.stub && !data.knowledge.revisions[d.id])) {
+    throw Error('Missing revision for a public repository');
+  }
+  console.log('Shared concepts whose removal would split the non-technology graph:',cuts);
+  for (const doc of documents) if (doc.label==null && !doc.stub) console.log('New public project',doc.id,'predicted section',topics[doc.id]);
   console.log('Semantic atlas: %d classifications, %d links, %d concepts, %d ecosystems',
     Object.keys(topics).length,edges.length,Object.keys(concepts).length,Object.keys(systems).length);
   let previous='', baseline;
@@ -289,7 +299,7 @@ async function main() {
       console.warn('Atlas comparison unavailable. Proceeding with validated inputs.');
     }
     if (GITHUB_EVENT_NAME!=='schedule' || !GITHUB_OUTPUT) return;
-    const changed = previous !== source;
+    const changed = previous !== delivery(source).index;
     await appendFile(GITHUB_OUTPUT,'changed=' + changed + '\n');
     console.log(changed ? 'Atlas changed' : 'Atlas unchanged, skipping deployment');
   }

@@ -54,6 +54,9 @@ export function connections(nodes, knowledge = index.knowledge) {
 
 export function explain([a,,kind,,detail], from) {
   return {
+    evaluates:a===from?'Evaluates':'Evaluated by',
+    demonstrates:a===from?'Demonstrates':'Demonstrated by',
+    competes:'Competes with','shares-domain':'Shares a domain',
     teaches:a===from?'Teaches':'Taught in',
     explores:a===from?'Explores':'Explored in',
     archived:'Observed in this month',
@@ -182,6 +185,10 @@ export function snapshot(all, month, knowledge = index.knowledge) {
   for (const edge of edges) {
     if (edge[2]==='ref' && edge.slice(0,2).includes('iu7')) edge[2]='course';
   }
+  for (const edge of edges) {
+    edge.digest=knowledge.sources;
+    if (knowledge.reverse?.some(([a,b])=>a===edge[1] && b===edge[0])) edge.both=true;
+  }
   for (const proof of knowledge.proofs || []) {
     const edge=edges.find(([a,b])=>a===proof[0] && b===proof[1] || a===proof[1] && b===proof[0]);
     if (edge) {
@@ -205,8 +212,17 @@ export function snapshot(all, month, knowledge = index.knowledge) {
         for (const n of children) {
           const tech=kind==='Technology';
           const edge=[n.id,hub.id,tech?'tech':'concept',tech?25:50];
-          if (tech) edge.source=knowledge.tech[name].find(r=>r[0]===n.id).slice(1);
+          edge.digest=knowledge.sources;
+          if (tech) {
+            edge.slot=ids.indexOf(n.id);
+            edge.source=knowledge.tech[name][edge.slot].slice(1);
+          }
           else edge.source=[knowledge.evidence?.[i]?.[ids.indexOf(n.id)]||'a'];
+          if (!tech) {
+            edge.cut=!month && knowledge.cuts?.includes(name);
+            edge[3]=Math.max(15,76-children.length*4-(edge.source[0]==='a'?12:0)
+              -(['Databases','Language models','Developer productivity','Web applications','Web APIs'].includes(name)?16:0));
+          }
           edges.push(edge);
         }
       }
@@ -216,6 +232,8 @@ export function snapshot(all, month, knowledge = index.knowledge) {
   }
   const concepts = hubs(knowledge.concepts,'Concept');
   const systems = hubs(knowledge.systems,'Ecosystem');
+  const collections=concepts.filter(c=>knowledge.collections?.includes(c.name))
+    .map(c=>({...c,type:'Collection',kind:'Ecosystem',id:'Ecosystem:'+c.name+' collection'}));
   const tech=hubs(Object.fromEntries(Object.entries(knowledge.tech||{}).map(([label,rows])=>
     [label,rows.map(r=>r[0])])),'Technology');
   for (const h of systems) {
@@ -229,5 +247,5 @@ export function snapshot(all, month, knowledge = index.knowledge) {
   const folders=['Agents & models','Sound & music','Games','Research & culture','Data & vision','Engineering & learning']
     .map((name,i)=>({name,kind:'Field',id:'Field:'+i,color:groups[i][1],group:i,hub:true,
       children:concepts.filter(h=>h.section===i)})).filter(h=>h.children.length);
-  return {nodes,byId,roots,edges,count,topics,concepts,systems,tech,folders,since,changes};
+  return {nodes,byId,roots,edges,count,topics,concepts,systems,collections,tech,folders,since,changes};
 }
