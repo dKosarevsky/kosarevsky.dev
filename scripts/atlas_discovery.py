@@ -223,11 +223,17 @@ def phrases(docs, fields, concepts, similarity, aliases=None):
     return additions
 
 
-def semantic_groups(docs,fields,matrix,concepts,systems,origins,auto):
+def semantic_groups(docs,fields,matrix,concepts,systems,origins,auto,links=()):
     """Mutual nearest neighbours in document space. Require repeated, literal
     label evidence and a second, independent signal for a product family."""
     stop=STOP|set('agent agents application tool tools model project system first step steps method built using free based users data make software simple python javascript'.split())
     texts=[' '.join(f)[:720] for f in fields]
+    # A coherent namespace with code dependencies may span several package
+    # prefixes. File format matches alone cannot create a product family.
+    integrations=nx.Graph()
+    for a,b,kind,*_ in links:
+        if kind in ('depends','imports','optional','uses','implements'):
+            integrations.add_edge(a,b)
     if len(docs)<3:
         return
     neighbors={}
@@ -248,13 +254,14 @@ def semantic_groups(docs,fields,matrix,concepts,systems,origins,auto):
         phrases=Counter()
         for i in sorted(component):
             seen=set()
-            for part in fields[i][:2]:
+            headers=re.findall(r'^#{1,3} ([a-zA-Z -]{7,64})$',docs[i].get('files',{}).get('README.md','')[:4800],re.M)
+            for part in [*fields[i][:2],*headers[:4]]:
                 words=part[:280].lower().split()
                 seen.update(' '.join((a,b)) for a,b in zip(words,words[1:])
                             if a!=b and all(w not in stop and re.fullmatch('[a-z]{4,16}',w) for w in (a,b)))
             phrases.update(sorted(seen))
         names=sorted((t for t,n in phrases.items() if n==len(ids)
-                      and sum(t in s for s in texts)==len(ids)),key=lambda s:(-len(s),s))
+                      and not any(t in s for j,s in enumerate(texts) if j not in component)),key=lambda s:(-len(s),s))
         if not names:
             continue
         label=names[0].capitalize()
@@ -269,7 +276,11 @@ def semantic_groups(docs,fields,matrix,concepts,systems,origins,auto):
             any(set(ids)&set(x) for x in systems.values())):
             continue
         namespaces={(owner,re.split('[-_]',slug)[0]) for owner,slug in repos}
-        if len(namespaces)==1 and len(next(iter(namespaces))[1])>=4 and sum(
+        connected=integrations.subgraph(ids)
+        if (len({r[0] for r in repos})==1 and set(connected)==set(ids) and
+                nx.is_connected(connected) and label in concepts and set(concepts[label])==set(ids)):
+            systems.setdefault(label+' network',ids)
+        elif len(namespaces)==1 and len(next(iter(namespaces))[1])>=4 and sum(
                 set(ids)<=set(x) and len(x)<=8 for x in concepts.values())>=2:
             systems.setdefault(label+' network',ids)
 

@@ -310,7 +310,7 @@ def build(docs, similarity, curated=()):
     for label,ids in auto.items():
         origins[label].update(dict.fromkeys(ids,'e'))
     detail=enrich(docs,concepts,origins,tech,witnesses,readmes)
-    semantic_groups(docs,fields,[[matrix[i][j] for j in rows] for i in rows],concepts,systems,origins,auto)
+    semantic_groups(docs,fields,[[matrix[i][j] for j in rows] for i in rows],concepts,systems,origins,auto,explicit+proofs)
     sections=hierarchy(concepts)
     detail['parents']=ontology(concepts,sections)
     detail['aliases']=aliases
@@ -546,8 +546,9 @@ def discover_topics(concepts,docs):
         for tag in set(doc.get('topics',[])):
             if re.fullmatch('[a-z]{3,}(-[a-z]{3,}){1,2}',tag) and len(tag)<=23:
                 labels.setdefault(tag,[]).append(doc['id'])
+    limit=len(concepts)+6
     for tag,ids in sorted(labels.items(),key=lambda item:(-len(item[1]),item[0])):
-        if len(concepts)>=52:
+        if len(concepts)>=limit:
             break
         if len(ids)<2 or any(set(ids)<=set(group) for group in concepts.values()):
             continue

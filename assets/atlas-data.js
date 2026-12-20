@@ -85,6 +85,12 @@ export function explain([a,,kind,,detail], from) {
   }[kind];
 }
 
+// Production coordinates follow the inventory order. Seed data still uses IDs.
+export function point(k,id){
+  const rows=k?.positions;
+  return Array.isArray(rows)?rows[Object.keys(k.topics).indexOf(id)]:rows?.[id];
+}
+
 export function makeAtlas(projects, { owners, repos, activity, snippets, sites, prOnly, knowledge, dates = [] } = index) {
   const hosts = new Set(sites.map(slug => slug + '.kosarevsky.dev'));
   const published = url => {
@@ -163,7 +169,7 @@ export function makeAtlas(projects, { owners, repos, activity, snippets, sites, 
     if (n.parent || n.stub || ['Activity','Gist','Fork'].includes(n.kind)) continue;
     n.traffic=knowledge?.traffic?.[n.id];
     n.arrived=knowledge?.arrivals?.[1].includes(n.id);
-    n.pos=knowledge?.positions?.[n.id];
+    n.pos=point(knowledge,n.id);
     n.role = knowledge?.formats?.[n.id] || (
       ['dKosarevsky','npx_card'].includes(n.id)?'Profile':n.id==='anima-dao'?'Creative work':n.id==='animo'?'Design':
       ['agent-arch','agent-patterns-site'].includes(n.id)?'Book':
@@ -261,5 +267,5 @@ export function snapshot(all, month, knowledge = index.knowledge) {
   const folders=['Agents & models','Sound & music','Games','Research & culture','Data & vision','Engineering & learning']
     .map((name,i)=>({name,kind:'Field',id:'Field:'+i,color:groups[i][1],group:i,hub:true,
       children:concepts.filter(h=>h.section===i)})).filter(h=>h.children.length);
-  return {toolsSeen:knowledge.toolsSeen,web:knowledge.web,aliases:knowledge.aliases,seen:knowledge.seen,digest:knowledge.sources,nodes,byId,roots,edges,count,topics,concepts,systems,collections,tech,folders,since,changes};
+  return {shifts:knowledge.shifts,toolsSeen:knowledge.toolsSeen,web:knowledge.web,aliases:knowledge.aliases,seen:knowledge.seen,digest:knowledge.sources,nodes,byId,roots,edges,count,topics,concepts,systems,collections,tech,folders,since,changes};
 }

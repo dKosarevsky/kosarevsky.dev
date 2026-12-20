@@ -55,6 +55,9 @@ function citations(evidence,tech) {
       }
     }
   }
+  // Preserve roles and canonical locations before spending bytes on
+  // speculative operation matches. Each retained pair keeps both witnesses.
+  for(const flow of detail.flows||[])drops.push([2,()=>detail.flows.splice(detail.flows.indexOf(flow),1)]);
   drops.sort(([a],[b])=>a-b);
   for(const [i,[priority,drop]] of drops.entries()){
     drop();
@@ -76,6 +79,7 @@ export function delivery(source) {
     .map(([name,rows])=>[name,rows.map(([,type,file,line])=>file?[type,file,line]:[type])]))};
   k.aliases=detail?.aliases;
   k.web=web({...k,tech});
+  if(k.positions && !Array.isArray(k.positions))k.positions=Object.keys(k.topics).map(id=>k.positions[id]);
   const [digest,payload]=citations(evidence,tech);
   k.sources=digest;
   k.tech=Object.fromEntries(Object.entries(tech).map(([label,items])=>[label,items.map(([id])=>[id])]));

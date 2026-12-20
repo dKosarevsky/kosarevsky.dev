@@ -1,11 +1,11 @@
-import {snapshot} from '../assets/atlas-data.js';
+import {snapshot,point} from '../assets/atlas-data.js';
 import {galaxies} from '../assets/atlas-space.js';
 
 // Relax a weighted spring network at build time. Work in label-sized units so
 // even isolated groups keep their own space on a phone. No solver in the client.
 export function network(k) {
   const nodes=Object.entries(k.topics).map(([id,group])=>({id,name:id,group,role:k.formats?.[id]||'Project',
-    pos:k.positions?.[id],stub:k.stubs?.includes(id)}));
+    pos:point(k,id),stub:k.stubs?.includes(id)}));
   for (const id of ['google/jpegli','albumentations-team/AlbumentationsX']) nodes.push({id,name:id,group:7,parent:'activity'});
   return galaxies(snapshot(nodes,null,k));
 }

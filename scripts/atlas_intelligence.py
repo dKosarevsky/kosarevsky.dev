@@ -1,5 +1,6 @@
 """Bounded structural evidence. Never publish arbitrary identifiers or test text."""
 from atlas_semantics import affirmative, extra_sources, module_edges, NEGATIVE
+from atlas_contracts import operations, matches
 import ast
 from collections import defaultdict
 import re
@@ -93,7 +94,11 @@ def architecture(files):
         if row not in selected and len(selected)<4:
             selected.append(row)
     signals={}
+    for action,name,_,file,line in operations(files):
+        signals.setdefault(action+' '+name,[file,line,'Implementation'])
     for file,text in sorted(files.items()):
+        if file.endswith('.py'):
+            continue
         if not file.endswith(CODE) or re.search(r'(^|/)(scripts|tests|examples|docs|templates|fixtures)/',file):
             continue
         for i,line in enumerate(text.splitlines()[:650],1):
@@ -237,7 +242,8 @@ def enrich(docs, concepts, origins, tech, witnesses=None, readmes=None):
                         break
             if others:
                 more.setdefault(key,{})['Technology:'+name]=others
-    return dict(features=features,roles=roles,modules=modules,more=more,conflicts=conflicts)
+    flows=matches(docs,features)
+    return dict(features=features,roles=roles,modules=modules,more=more,conflicts=conflicts,flows=flows)
 
 
 def ontology(concepts, sections):

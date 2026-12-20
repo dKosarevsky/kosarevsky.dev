@@ -416,6 +416,9 @@ export function drawAtlas(canvas,topics,choose,back,relations,explain,semanticZo
     zoom,
     tint(color) { tint=color; core=lens(color); request(); },
     show(next,focus,connections,topic,trail=null) {
+      if(moving && (topic||focus) && !trail){
+        canvas.animate?.([{transform:'scale(.7)',opacity:.18},{transform:'none',opacity:1}],{duration:380,easing:'ease-out'});
+      }
       depart=positions.find(p=>p.node && p.node===hover);
       path=trail;
       items=next; picked=focus; branch=topic; peers=connections;
