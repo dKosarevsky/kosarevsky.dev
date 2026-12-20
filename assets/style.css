@@ -489,6 +489,7 @@ html.motion-off { scroll-behavior: auto; }
 .atlas-trails button:hover { text-decoration:underline; }
 .atlas-signal { color:#becac4; overflow-wrap:anywhere; }
 .atlas-signal::before { content:''; display:inline-block; width:6px; height:6px; margin-right:9px; background:var(--signal,var(--lime)); box-shadow:0 0 9px var(--signal,var(--lime)); border-radius:50%; }
+.atlas-steps > summary {cursor:pointer;color:var(--lime);padding:10px;font:13px/1.5 var(--mono)}
 .atlas-why { margin:0 0 5px 21px; font-size:14px; color:#c8d4cd; }
 .atlas-why summary,.atlas-why a { display:block; width:fit-content; cursor:pointer; padding:7px 0; font:12px/1.45 var(--mono); color:var(--lime); overflow-wrap:anywhere; }
 .atlas-why summary::before { content:'+ '; }
@@ -648,7 +649,11 @@ body:has(.atlas-wide) { overflow: hidden; }
 .atlas-why pre {overflow:auto;font:12px/1.7 monospace;padding:8px;background:#060915}
 .atlas-why mark {background:#c8ff64;color:#101519}
 .dna-strip {display:flex;align-items:center;height:56px;gap:2px}
-#atlas .dna-strip button {flex:1;min-width:0;min-height:0;padding:0;margin:0;border:none;border-radius:6px;background:linear-gradient(currentColor 4px,transparent 48%,currentColor calc(100% - 4px));box-shadow:0 0 8px currentColor}
+#atlas .dna-strip button {flex:1;position:relative;min-width:0;height:54px;padding:0;margin:0;border:none;border-radius:5px;background:linear-gradient(currentColor,currentColor) center / 2px calc(2 * max(var(--y), -1 * var(--y))) no-repeat}
+.dna-strip button::before,.dna-strip button::after {content:"";position:absolute;top:50%;left:50%;width:min(100%,14px);height:8px;border-radius:100%;background:currentColor;box-shadow:0 0 9px currentColor;transform:translate(-50%,calc(-50% + var(--y)));color:#81dafa;opacity:var(--l)}
+.dna-strip button::after {color:#eda9ef;opacity:var(--r);transform:translate(-50%,calc(-50% - var(--y)))}
+.atlas-layers {flex-wrap:wrap}
+.atlas-layers [data-layer=Parallel],.atlas-layers [data-map=trail]{color:var(--lime)}
 #atlas .dna-strip button:hover {outline:2px solid white}
 @media(max-width:660px){.atlas-layers{display:grid;grid-template-columns:repeat(3,1fr);padding:6px;gap:3px}.atlas-layers button{font-size:11px;padding:6px 0}.atlas-layers button:last-child{margin:0}}
 .atlas-discover [data-intent],.atlas-flight select {width:128px;color:#c8ff82;background:#101e1d;border:1px solid #39564f;padding:7px;border-radius:6px;font:12px var(--mono)}

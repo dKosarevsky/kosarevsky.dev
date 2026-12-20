@@ -414,3 +414,30 @@ class IntelligenceTest(unittest.TestCase):
         self.assertEqual(list(module_edges(files)),[
             ['pkg/run.py',1,'pkg/other.py'],['src/app.ts',1,'src/view/index.ts'],
             ['src/main.rs',1,'src/store.rs']])
+
+    def test_embedding_community_requires_text_and_namespace(self):
+        from atlas_discovery import semantic_groups
+        docs=[doc(i,repo='group/coast-'+i) for i in 'abcd']
+        fields=[['coastal erosion',i] for i in 'abc']+[['ocean waves','d']]
+        similarities=[[.9 if i<3 and j<3 else .1 for j in range(4)] for i in range(4)]
+        concepts={'Geography':list('abcd')}
+        groups,origins,auto={},{},{}
+        semantic_groups(docs,fields,similarities,concepts,groups,origins,auto)
+        self.assertEqual(auto,{'Coastal erosion':list('abc')})
+        self.assertEqual(groups,{'Coastal erosion network':list('abc')})
+        docs[0]['repo']='someone/other'
+        groups.clear()
+        semantic_groups(docs,fields,similarities,concepts,groups,origins,auto)
+        self.assertFalse(groups)
+        fields[0][0]='other'
+        auto.clear()
+        semantic_groups(docs,fields,similarities,{},groups,origins,auto)
+        self.assertFalse(auto)
+
+    def test_architecture_chain_and_explicit_format_operations(self):
+        from atlas_intelligence import architecture
+        links,ops=architecture({'main.py':'import parser','parser.py':'import store',
+            'store.py':'# load_jsonl()\ntable = pd.read_parquet(path)\ntable.to_csv(dest)'})
+        self.assertEqual(links,[['main.py',1,'parser.py'],['parser.py',1,'store.py']])
+        self.assertEqual(ops,{'Read PARQUET':['store.py',2,'Implementation'],
+                              'Write CSV':['store.py',3,'Implementation']})

@@ -26,9 +26,16 @@ export function initAtlas(host,projects,motion) {
   $('.atlas-controls').hidden=!sky;
   $('.atlas-layers').hidden=!sky;
   if (!sky) $('.atlas-stage').hidden=true;
-  $('.atlas-nav').textContent='Universe 8.0 · '+graph.sky.length+' galaxies';
+  $('.atlas-nav').textContent='Universe 9.0 · '+graph.sky.length+' galaxies';
   signal.textContent='Each bright star is a project. Select a galaxy.';
   list.replaceChildren();
+  if(roots.some(n=>n.arrived)){
+    const recent=document.createElement('button');
+    recent.className='atlas-more';
+    recent.textContent='New this month · Explore arrivals';
+    recent.onclick=()=>open('recent');
+    list.append(recent);
+  }
   for (const g of graph.sky) {
     const btn=document.createElement('button');
     btn.className='atlas-row';

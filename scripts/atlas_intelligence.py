@@ -74,6 +74,41 @@ def role(name, row, doc):
     return 'Declared' if origin=='manifest' else 'Project'
 
 
+def architecture(files):
+    """Prefer contiguous import chains. Label operations, never infer a
+    runtime call or cross-repository transfer from an import alone."""
+    edges=list(module_edges(files))
+    chains=[]
+    def visit(current,visited,path):
+        chains.append(path)
+        if len(path)==4:
+            return
+        for row in edges:
+            if row[0]==current and row[2] not in visited:
+                visit(row[2],visited|{row[2]},path+[row])
+    for edge in edges:
+        visit(edge[2],set(edge[::2]),[edge])
+    selected=max(chains,key=len,default=[])[:]
+    for row in edges:
+        if row not in selected and len(selected)<4:
+            selected.append(row)
+    signals={}
+    for file,text in sorted(files.items()):
+        if not file.endswith(CODE) or re.search(r'(^|/)(scripts|tests|examples|docs|templates|fixtures)/',file):
+            continue
+        for i,line in enumerate(text.splitlines()[:650],1):
+            if line.lstrip().startswith(('#','//','*')):
+                continue
+            for action,pattern in [('Read',r'\b(?:read_|scan_|load_)(parquet|csv|jsonl)\s*\('),
+                                   ('Write',r'\b(?:write_|to_|sink_)(parquet|csv|jsonl)\s*\(')]:
+                match=re.search(pattern,line)
+                if match:
+                    signals.setdefault(action+' '+match[1].upper(),[file,i,'Implementation'])
+        if len(signals)>=3:
+            break
+    return selected,dict(list(signals.items())[:3])
+
+
 def enrich(docs, concepts, origins, tech, witnesses=None, readmes=None):
     signals = defaultdict(dict)
     features = {}
@@ -85,7 +120,8 @@ def enrich(docs, concepts, origins, tech, witnesses=None, readmes=None):
     for doc in docs:
         key = doc['id']
         found = {}
-        links=list(module_edges(doc['files']))[:4]
+        links,ops=architecture(doc['files'])
+        found.update(ops)
         if links:
             modules[key]=links
         for name,origin,path,line in extra_sources(doc):

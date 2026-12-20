@@ -26,6 +26,14 @@ export function galaxies(graph,month) {
       const [x,y]=n.pos||g.center;
       g.stars.push({n,key:seed(n.id),angle:Math.atan2(y-g.center[1],x-g.center[0]),release,born:!!latest && n.dates?.[0]===latest,power:Math.min(1,Math.log2(activity+1)/5)});
     }
+    // Bend orbits toward a shared centre of mass for closely related stars.
+    for(const s of g.stars){
+      const near=g.stars.filter(u=>u!==s && graph.concepts.some(c=>c.children.includes(s.n)&&c.children.includes(u.n)));
+      if(near.length){
+        const angles=near.map(u=>u.angle+noise(u.key+315)*.6);
+        s.pull=[Math.cos,Math.sin].map(fn=>angles.reduce((sum,a)=>sum+fn(a),0)/near.length);
+      }
+    }
     sky.push(g);
   }
   for (const h of [...graph.systems.filter(h=>!h.name.endsWith(' collection')),
@@ -218,6 +226,11 @@ export function createSky(canvas,select) {
       if (flight?.playing && moving) request();
       return;
     }
+    if(graph.dual){
+      graph.dual(ctx,w,h,t,hot,hits,light);
+      if(moving)request();
+      return;
+    }
     for (const [a,b,,,strength,key,tier] of bridges) {
       const dim=!graph.all && (tier===2 || tier===1 && hot!==a && hot!==b);
       if(dim && !graph.lanes?.has(key))continue;
@@ -241,6 +254,13 @@ export function createSky(canvas,select) {
         light(x,y,17,b.color,.52);
         ctx.beginPath();ctx.ellipse(x,y,7,3,t*1.3+q.key,0,tau);
         ctx.fillStyle='#040811';ctx.fill();ctx.stroke();
+        const portal=hot===a?b:a;
+        if(layers.has(portal.id)){
+          ctx.save();ctx.beginPath();ctx.arc(x,y,12,0,tau);ctx.clip();
+          ctx.fillStyle='#030712';ctx.fill();
+          ctx.drawImage(layers.get(portal.id),x-17,y-16,34,32);ctx.restore();
+          ctx.strokeStyle=portal.color;ctx.stroke();
+        }
       }
       if (active || !hot) light(u*u*p.x+2*u*f*mx+f*f*q.x,u*u*p.y+2*u*f*my+f*f*q.y,active?10:3+4*strength,a.color);
     }
@@ -257,9 +277,15 @@ export function createSky(canvas,select) {
       ctx.rotate(t*.065+turn);
       ctx.drawImage(layers.get(g.id),-r,-r,2*r,2*r);
       light(0,0,r*.52,g.color,.65);
-      for (const {n,key:k,power,born,release,angle,spreading:starSpread} of g.stars) {
+      for (const {n,key:k,power,born,release,angle,pull,spreading:starSpread} of g.stars) {
         const a=angle+noise(k+315)*.6+t*.12,d=r*(.19+.62*noise(k));
-        const sx=Math.cos(a)*d,sy=Math.sin(a)*d;
+        let sx=Math.cos(a)*d,sy=Math.sin(a)*d;
+        if(pull){
+          const force=.23+.12*Math.sin(t*.61);
+          const [x,y]=pull,c=Math.cos(t*.12),s=Math.sin(t*.12);
+          sx+=(r*.52*(x*c-y*s)-sx)*force;
+          sy+=(r*.52*(x*s+y*c)-sy)*force;
+        }
         ctx.save();ctx.translate(sx,sy);ctx.rotate(-t*.065-turn);ctx.scale(1,1.7);
         const old=origin?.get(n.id);
         if (old) {
@@ -270,9 +296,9 @@ export function createSky(canvas,select) {
           const m=ctx.getTransform(),p=previous.get(n.id)||[];p[0]=m.e;p[1]=m.f;previous.set(n.id,p);
         }
         star(0,0,1.1+power+(born?1.3:0),g.color,power,born);
-        if (release || born || starSpread) {
+        if (release || born || starSpread || !graph.month && n.arrived || graph.trail?.has(n.id)) {
           const wave=(t*.44+noise(k))%1;
-          ctx.strokeStyle=release?'#d9ff9e':g.color;ctx.globalAlpha=1-wave;
+          ctx.strokeStyle=graph.trail?.has(n.id)?'#caff67':release?'#d9ff9e':g.color;ctx.globalAlpha=1-wave;
           ctx.beginPath();ctx.arc(0,0,3+wave*r*.43,0,tau);ctx.stroke();
         }
         ctx.restore();
@@ -332,7 +358,7 @@ export function createSky(canvas,select) {
       hot=null;
     } else {
       hot=pick(e);
-      hint.textContent=hot?hot.name+' · '+hot.portals.length+' wormholes':'Drag to orbit · Select a galaxy';
+      hint.textContent=hot?hot.name+' · '+(graph.dual?hot.children.length+' stars':hot.portals.length+' wormholes'):graph.dual?'Ideas  ↔  Technology':'Drag to orbit · Select a galaxy';
     }
     canvas.style.cursor=hot?'pointer':'grab';request();
   };
@@ -364,11 +390,11 @@ export function createSky(canvas,select) {
     show(next,trip) {
       if (graph!==next) {
         started=t;
-        origin=moving && graph && graph.layer!==next.layer?previous:null;
+        origin=moving && graph && (graph.layer!==next.layer||graph.month!==next.month)?previous:null;
         previous=new Map();
       }
       graph=next;flight=trip;canvas.hidden=false;hot=drag=null;
-      hint.textContent=trip?'Flight in progress':'Drag to orbit · Select a galaxy';
+      hint.textContent=trip?'Flight in progress':graph.dual?'Ideas  ↔  Technology':'Drag to orbit · Select a galaxy';
       resize();
     },
     hide(){canvas.hidden=true;flight=null;},
