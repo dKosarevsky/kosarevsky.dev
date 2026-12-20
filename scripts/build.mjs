@@ -31,6 +31,7 @@ const source = await readFile(path.join(output,'assets/atlas-index.js'),'utf8');
 const {index,evidence}=delivery(source);
 await writeFile(path.join(output,'assets/atlas-index.js'),index);
 const packed=gzipSync(evidence,{level:9});
+console.log('Source citations (gzip bytes)',packed.length);
 packed[9]=255; // Platform-independent gzip header.
 await writeFile(path.join(output,'assets/evidence.bin'),packed);
 for (const name of ['app.js','multiverse.js','projects.js']) {

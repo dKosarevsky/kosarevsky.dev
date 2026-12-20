@@ -499,3 +499,24 @@ test('ranking reports unreviewed exposure separately from complete lists',()=>{
   const [three]=rankings([{name:'Agent Anvil',portals:['Albumentations','Agent Architecture','New'].map(name=>[{name}])}]);
   assert.deepEqual(three,{n:3,hits:0,slots:0,judged:2,total:3});
 });
+
+test('large evidence sets shed redundant citations without weakening primary evidence',async()=>{
+  const {gzipSync}=await import('node:zlib');
+  const {createHash}=await import('node:crypto');
+  const first='one';
+  const k={topics:{one:0},edges:[],proofs:[],tech:{Python:[[first,'import','main.py',1]]},
+    detail:{features:{},more:{},roles:{Python:['Runtime + Test']}}};
+  const more=k.detail.more;
+  more[first]={'Technology:Python':[['test.py',9,'Test']]};
+  for(let i=0;i<450;i++){
+    more['sample'+i]={'CLI command':[createHash('sha256').update(String(i)).digest('hex')+'.py',1,'Implementation']};
+    k.detail.features['sample'+i]={'CLI command':['main.py',1,'Implementation']};
+  }
+  const {evidence}=delivery(serialize({knowledge:k}));
+  const [,pack]=JSON.parse(evidence);
+  assert(gzipSync(evidence,{level:9}).length<9*1024);
+  assert.deepEqual(pack.detail.features,k.detail.features);
+  assert.deepEqual(pack.detail.more[first],more[first]);
+  assert.deepEqual(pack.proofs,k.proofs);
+  assert(Object.keys(pack.detail.more).length<Object.keys(more).length);
+});
