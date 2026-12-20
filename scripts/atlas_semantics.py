@@ -11,7 +11,7 @@ KINDS = {
     'r': 'State machines|Event sourcing|Agent design|Agent environments|Data pipelines|Rust & Python|Voice interfaces|Web APIs',
     'p': 'WebSocket streaming|Model Context Protocol|HTTP streaming',
     'f': 'Parquet|JSON Lines',
-    'v': 'Software testing|Programming exercises|Python learning|University courses|Model benchmarking|LLM evaluation|Agent evaluation|Data ingestion|Data collection|Service deployment|Dependency analysis|Modelling|Image processing|Prompt engineering|Leaderboard submissions|Speech recognition',
+    'v': 'Consent checks|Administration panels|Socket programming|SMTP delivery|Schema contracts|Telegram sign-in|Software testing|Programming exercises|Python learning|University courses|Model benchmarking|LLM evaluation|Agent evaluation|Data ingestion|Data collection|Service deployment|Dependency analysis|Modelling|Image processing|Prompt engineering|Leaderboard submissions|Speech recognition',
     'b': 'Interactive atlases|Anvil leaderboard|Personal profiles|Browser games|Web applications|Reproducible fixtures|Agent tools|Agent skills',
     'm': 'Agent games|Human–agent play|Arcade games|Puzzle & strategy|Multiplayer',
     't': 'Databases|Language models',

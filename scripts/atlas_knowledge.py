@@ -313,6 +313,10 @@ def build(docs, similarity, curated=()):
     semantic_groups(docs,fields,[[matrix[i][j] for j in rows] for i in rows],concepts,systems,origins,auto,explicit+proofs)
     sections=hierarchy(concepts)
     detail['parents']=ontology(concepts,sections)
+    for term,label in [('smtp client','SMTP delivery'),('tcp sockets','Socket programming'),
+                       ('json schema','Schema contracts'),('telegram login','Telegram sign-in')]:
+        if label in concepts:
+            aliases.setdefault(term,label)
     detail['aliases']=aliases
     communities(docs,systems,concepts,explicit+proofs)
     infer_families(systems, concepts, explicit+proofs, docs)
@@ -324,6 +328,7 @@ def build(docs, similarity, curated=()):
                  if name.endswith(' collection') and set(ids)==set(concepts.get(name.removesuffix(' collection'),[]))]
     for name in collections:
         del systems[name+' collection']
+    collections=[n for n in collections if n not in {'Service deployment','Web applications','Web APIs','Databases'}]
     # Prefer an established topic over a near-identical inferred subcollection.
     for name,ids in list(systems.items()):
         if not name.endswith(' collection'):

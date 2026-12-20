@@ -15,8 +15,12 @@ export function initAtlas(host,projects,motion) {
   let panel,pending,serial=0;
   const sky=createSky(canvas,g=>open('select',g));
   const roots=graph.roots;
-  const domains=new Set(roots.flatMap(n=>n.links.map(([l])=>l)).filter(l=>l.endsWith('.kosarevsky.dev')));
-  $('#atlas-stats').textContent=roots.filter(n=>n.repo).length+' repositories  /  '+domains.size+' subdomains  /  '+graph.count+' connections';
+  function stats({roots,nodes,count},month){
+    const domains=new Set(roots.flatMap(n=>n.links.map(([l])=>l)).filter(l=>l.endsWith('.kosarevsky.dev')));
+    $('#atlas-stats').textContent=roots.filter(n=>n.repo).length+' repositories  /  ' +
+      (month?nodes.filter(n=>n.kind==='Gist').length+' gists':domains.size+' subdomains')+'  /  '+count+' connections';
+  }
+  stats(graph);
   const range=$('input[type=range]');
   const months=[...new Set([...graph.changes.map(row=>row[0]),...Object.values(graph.toolsSeen?.[1]||{}),...Object.values(graph.seen?.[1]||{}),...all.flatMap(({dates:[start,end,counts={},releases=[]]=[]})=>[start,end,...Object.keys(counts),...releases]).filter(Boolean)])].sort();
   range.max=String(months.length);
@@ -26,7 +30,7 @@ export function initAtlas(host,projects,motion) {
   $('.atlas-controls').hidden=!sky;
   $('.atlas-layers').hidden=!sky;
   if (!sky) $('.atlas-stage').hidden=true;
-  $('.atlas-nav').textContent='Universe 10.0 · '+graph.sky.length+' galaxies';
+  $('.atlas-nav').textContent='Universe 11.0 · '+graph.sky.length+' galaxies';
   signal.textContent='Each bright star is a project. Select a galaxy.';
   list.replaceChildren();
   if(roots.some(n=>n.arrived)){
@@ -56,7 +60,7 @@ export function initAtlas(host,projects,motion) {
         const { initPanel }=await pending;
         if (ticket!==serial) return;
         const index=range.value,q=input.value;
-        panel=initPanel(host,all,motion,{groups,slice,explain,sky,months});
+        panel=initPanel(host,all,motion,{stats,groups,slice,explain,sky,months});
         if (action==='range') range.value=index;
         if (action==='search') input.value=q;
       } catch (e) {

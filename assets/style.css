@@ -664,3 +664,8 @@ body:has(.atlas-wide) { overflow: hidden; }
 .atlas-age span {background:linear-gradient(90deg,#9ae6ff26 var(--width),transparent 0);padding:5px}
 .atlas-age span:nth-child(even){background:linear-gradient(90deg,#c8ff702b var(--width),transparent 0)}
 @media(max-width:760px){.atlas-discover{gap:5px}.atlas-discover select{min-width:0;width:42%;font-size:11px;padding:7px 2px}.atlas-discover [data-intent]{width:32%;font-size:11px}}
+.route-pair {display:grid;grid-template-columns:1fr 1fr;gap:6px;margin:8px 0}
+.route-pair div {min-width:0;padding:6px;border:1px solid #385769;background:#0b1924;border-radius:12px;font-size:13px;overflow-wrap:anywhere}
+.route-pair small,.route-pair strong {display:block;padding:4px}
+.route-pair small {color:#ffc689;border-left:1px solid;margin:5px}
+.dna button[aria-pressed=true] {background:#c8ff70;color:#09121b}

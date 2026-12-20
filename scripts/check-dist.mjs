@@ -16,6 +16,7 @@ const cacheEdges = new Set([
   'assets/app.js:assets/atlas.js', 'assets/atlas.js:assets/atlas-index.js',
   'assets/atlas.js:assets/atlas-panel.js','assets/atlas-panel.js:assets/atlas-explore.js','assets/atlas-panel.js:assets/atlas-layers.js',
   'assets/atlas-panel.js:assets/observatory.js',
+  'assets/observatory.js:assets/realities.js','assets/atlas-layers.js:assets/realities.js',
   'assets/multiverse.js:assets/multiverse-scene.js',
 ]);
 const checkedCacheEdges = new Set();
@@ -141,7 +142,10 @@ const routes = gzipSync(await readFile(path.join(root,'assets/atlas-explore.js')
 const panel = gzipSync(await readFile(path.join(root,'assets/atlas-panel.js'))).length;
 const layers=gzipSync(await readFile(path.join(root,'assets/atlas-layers.js'))).length;
 const lens=gzipSync(await readFile(path.join(root,'assets/observatory.js'))).length;
-console.log('Opt-in lens / all atlas JavaScript and index (gzip bytes)',lens,atlasBytes+lens);
+console.log('Opt-in lens / atlas through lens (gzip bytes)',lens,atlasBytes+lens);
+const realities=gzipSync(await readFile(path.join(root,'assets/realities.js'))).length;
+console.log('Network split and comparison / all with these tools (gzip bytes)',realities,atlasBytes+lens+realities);
+assert.ok(realities<3*1024 && atlasBytes+lens+realities<56*1024,'On-demand comparison budget');
 assert.ok(lens<3*1024 && atlasBytes+lens<53*1024,'Combined atlas with inspection lens');
 const initial=atlasBytes-routes-panel-layers;
 assert.ok(layers<10*1024,'Optional layers and flight budget');

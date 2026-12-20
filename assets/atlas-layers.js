@@ -143,13 +143,14 @@ export function dna(box,graph,n,el,choose,explain,journey) {
     const common=left.filter(h=>right.includes(h));
     output.replaceChildren();
     const segments=el('div','','dna-strip');
+    output.append(el('p',n.role+' · '+(n.dates?.[0]||'Undated')+' · '+(n.repo||n.kind)));
     const union=new Set([...left,...right]);
     if(peer && union.size)output.append(el('p',Math.round(100*common.length/union.size)+'% shared · '+common.length+' of '+union.size+' traits'));
     let i=0;
     for (const h of union) {
       const part=el('button'),shared=common.includes(h);
       const y=Math.sin(++i*.72)*17;
-      part.title=h.name+' · '+(shared?'Both':left.includes(h)?n.name:peer.name);
+      part.title=(facet[h.facet]||h.kind)+' · '+h.name+' · '+(shared?'Both':left.includes(h)?n.name:peer.name);
       part.setAttribute('aria-label',part.title);
       part.onclick=()=>choose(h,true);
       part.style.cssText='--y:'+y+'px;--l:'+(left.includes(h)?1:.13)+';--r:'+(right.includes(h)?1:.13)+';color:'+(shared?'#ccff77':'#516780');
@@ -180,7 +181,10 @@ export function dna(box,graph,n,el,choose,explain,journey) {
           ['Shared architecture',h=>h.facet==='r'],['Shared technologies',h=>h.kind==='Technology']])
         section(label,common.filter(test),'#ccff77');
     }
-    section(n.name,left.filter(h=>!common.includes(h)),'#81dafa');
+    if(!peer){
+      for(const label of new Set(left.map(h=>facet[h.facet]||h.kind)))
+        section(label,left.filter(h=>(facet[h.facet]||h.kind)===label),'#81dafa');
+    }else section(n.name,left.filter(h=>!common.includes(h)),'#81dafa');
     if(peer) section(peer.name,right.filter(h=>!common.includes(h)),'#eda9ef');
   }
   other.onchange=render;
@@ -311,9 +315,20 @@ export function compare(list,graph,month,months,slice,el) {
   list.append(wrap);
 }
 
-export function legend(graph,el,list) {
+export function legend(graph,el,list,sky,choose) {
+  if(graph.dual){
+    const lab=el('button','Reality layers · Split the network','atlas-fly');
+    lab.onclick=async()=>{
+      try{
+        const {realities}=await import('./realities.js');
+        if(lab.isConnected)realities(graph,el,list,sky,choose);
+      }catch{lab.textContent='Unable to split. Retry';}
+    };
+    list.append(lab);
+    if(graph.reality)lab.click();
+  }
   const text={
-    Parallel:'Ideas → stack → creation year. Select a label to see the same projects across all three views.',
+    Parallel:'Ideas → stack → year. Select a label to see its projects.',
     Ideas:'Each star joins its first matching field. Arcs follow shared ideas.',
     Research:'Research themes and their applications. Select a group to inspect the evidence.',
     Evolution:'Creation years · choose a month or compare two. Earlier groupings are reconstructed.'+(graph.peak?' The green orbit marks the most active cohort by star brightness · '+graph.peak+'.':''),

@@ -1,7 +1,7 @@
 import {story,search} from './atlas-story.js';
 import { drawAtlas } from './atlas-view.js';
 
-export function initPanel(host, all, motion, {groups,slice,explain,sky,months}) {
+export function initPanel(host, all, motion, {stats,groups,slice,explain,sky,months}) {
   const $ = s => host.querySelector(s);
   const input = $('input[type=search]'), list = $('.atlas-list'), nav = $('.atlas-nav');
   const range = $('input[type=range]'), play = $('[data-map=play]'), now = $('[data-map=now]');
@@ -259,7 +259,7 @@ export function initPanel(host, all, motion, {groups,slice,explain,sky,months}) 
       b.onclick = back;
       nav.append(b);
     }
-    const title = el('span',selected ? selected.role || selected.kind : matches ? matches.length+' results' : branch?.name || ({sky:(layer||'Universe 10.0')+' · '+graph.sky.length+(layer?' groups':' galaxies'),story:'My story',tech:'Technology',topics:'Explore by topic',concepts:'Shared ideas',systems:'Explore ecosystems'})[mode]);
+    const title = el('span',selected ? selected.role || selected.kind : matches ? matches.length+' results' : branch?.name || ({sky:(layer||'Universe 11.0')+' · '+graph.sky.length+(layer?' groups':' galaxies'),story:'My story',tech:'Technology',topics:'Explore by topic',concepts:'Shared ideas',systems:'Explore ecosystems'})[mode]);
     title.setAttribute('role','status');
     nav.append(title);
     if (tracing) {
@@ -297,7 +297,7 @@ export function initPanel(host, all, motion, {groups,slice,explain,sky,months}) 
         }));
         list.append(inspect);
         const dna=el('details','','atlas-dna');
-        dna.append(el('summary','Idea DNA · Compare'));
+        dna.append(el('summary','Knowledge DNA · Compare'));
         dna.ontoggle=()=>{if(dna.open && dna.childElementCount===1) effects(f=>f.dna(dna,graph,n,el,choose,explain,journey));};
         list.append(dna);
       }
@@ -331,8 +331,8 @@ export function initPanel(host, all, motion, {groups,slice,explain,sky,months}) 
       list.append(all);
     } else {
       if (openSky() && layer) {
-        if(layer==='Lens')optics.lens(graph,list,el,sky,journey,tools,explain);
-        fx.legend(graph,el,list);
+        if(layer==='Lens')optics.lens(graph,list,el,sky,journey,tools,explain,fx.parallel);
+        fx.legend(graph,el,list,sky,choose);
         if (layer==='Evolution') fx.compare(list,graph,month,months,slice,el);
       }
       if(openSky()&&!month&&roots.some(n=>n.arrived)){
@@ -584,7 +584,7 @@ export function initPanel(host, all, motion, {groups,slice,explain,sky,months}) 
       if(kind==='director') return effects(f=>{
         const origin=tracing?.at(-1)||selected||matches?.find(n=>n.role)||branch;
         const path=f.direct(graph,origin,sequence++,tools);
-        if(path.length)journey(path,true,'Director · '+[...new Set(path.map(id=>byId.get(id)).filter(n=>n.role).map(n=>groups[n.group][0]))].join(' → '));
+        if(path.length)journey(path,true,'Director · '+[...new Set(path.map(id=>byId.get(id)).map(n=>n.hub?n.name:groups[n.group][0]))].join(' → '));
         else signal.textContent='No tour from here. Try Meaning or another star.';
       });
       const guide=tools.expedition(graph,kind);
@@ -640,6 +640,7 @@ export function initPanel(host, all, motion, {groups,slice,explain,sky,months}) 
     range.setAttribute('aria-valuetext',now.textContent);
     const prior=graph;
     graph=slice(month,fx?.project,layer);
+    if(graph.dual&&prior?.month!==month)graph.reality=prior?.reality;
     graph.trail=trail;graph.all=allLinks;graph.intent=intent.value;graph.month=month;
     for(const b of host.querySelectorAll('[data-layer]')) b.setAttribute('aria-pressed',b.dataset.layer===layer);
     if (timer && prior && +range.value) {
@@ -653,9 +654,7 @@ export function initPanel(host, all, motion, {groups,slice,explain,sky,months}) 
     for (const n of nodes) n.fresh = !!month && (n.dates.includes(month) || n.dates[3]?.includes(month) || !!n.dates[2]?.[month]);
     if (month) for (const topic of topics) topic.children.sort((a,b)=>a.dates[0].localeCompare(b.dates[0]));
     related.splice(0,related.length,...graph.edges);
-    const sites = new Set(nodes.flatMap(n=>n.links.map(([label])=>label)).filter(label=>label.endsWith('.kosarevsky.dev')));
-    $('#atlas-stats').textContent = roots.filter(n=>n.repo).length+' repositories  /  '+
-      (month ? nodes.filter(n=>n.kind==='Gist').length+' gists' : sites.size+' subdomains')+'  /  '+graph.count+' connections';
+    stats(graph,month);
     setMode(mode);
     if(graph.growth)signal.textContent='Timeline · '+graph.growth;
     if (graph.newArcs?.size) signal.textContent+=' · '+graph.newArcs.size+' new wormholes';
@@ -765,6 +764,7 @@ export function initPanel(host, all, motion, {groups,slice,explain,sky,months}) 
       });
     }
     if (action==='select') {
+      if(world?.visit)return world.visit();
       const item=graph.sky.find(h=>h.id===world?.id);
       if(item) {
         const focused=document.activeElement.matches('canvas');

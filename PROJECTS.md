@@ -88,6 +88,16 @@ Semantic zoom moves from topics to families, projects and evidence. Zoom out ret
 
 Replay my journey includes creation and latest push months for public GitHub repositories (including forks) and creation and update months for public gists. For original repositories, up to 100 recent default-branch commits add monthly activity counts from the creation month onwards. Playback starts on demand, takes about 40 seconds and pauses offscreen. The slider works with motion disabled. Frames exclude future projects. Successful syncs carry forward monthly additions and removals of automatic pairs for up to 24 months in the published index. Deleted and private endpoints drop out. Before the first observation, links are reconstructed from current evidence. Grouping, handpicked routes and link details are based on the current index. Commit counts cover the sampled history only. Undated items and external activity appear at Present.
 
+### Living Universe 11.0
+
+Open Parallel → Reality layers to split the current month into connected components. Ideas follows Meaning, Stack uses technology membership, and Evidence keeps direct documented links. Hide infrastructure removes four general concepts and, in Stack, Docker, Docker Compose and GitHub Actions. The other switch removes editorial, historical and inferred links. Ring size tracks the number of incident connections, capped at 13. Hidden connections shows cross-field pairs sharing two or more specific topics (at most seven members each) without a direct link in the projection. These are suggestions only.
+
+Lens → Compare routes keeps the same endpoints and displays a second walk when available under the current intent. Either route can launch a flight. The separate module loads on demand, capped at 3 KiB gzip. Initial load remains below 20 KiB gzip including the public index. All atlas modules and the index together must fit in 56 KiB gzip. Source citations use a separate on-demand pack under 9 KiB.
+
+The offline builder samples Python calls and JSON Schema files without executing repository code. It checks explicit destinations, local column declarations, model annotations and selected types. Method/path matches and file format matches are hypotheses. CSV and JSON require overlapping field evidence covering the reader. Missing or conflicting declared fields rule out that pair. Raw field names and endpoint literals stay out of the generated hints. Dynamic calls, aliases, nested schemas and runtime compatibility are outside the analysis.
+
+Each reviewed reason is keyed by the exact walk and relationship. Unseen examples stay unjudged. The sync summary reports coverage, precision on completely reviewed lists, held-out predictions and ordered reachable pairs with generic infrastructure removed. A warning flags losses against the previous snapshot evaluated under the same rules. Changes in the sampled sources or review coverage can change the metrics.
+
 ### Living Universe 10.0
 
 In Parallel each project runs through a field, a stack and a repository creation year. Undated work stays in its own group. Intersections keep the original project identities. Lime dotted lines show your trail on this page. Select a galaxy, zoom to a project, then continue through Modules to read a line pinned to its public commit. You control the final source request.

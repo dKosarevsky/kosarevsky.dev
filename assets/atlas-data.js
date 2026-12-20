@@ -52,7 +52,7 @@ export function connections(nodes, knowledge = index.knowledge) {
   return [...edges.values()].sort((a,b)=>b[3]-a[3]);
 }
 
-export function explain([a,,kind,,detail], from) {
+function describe([a,,kind,,detail], from) {
   return {
     case:a===from?'Studies a case from':'Featured in a case study',
     documents:a===from?'Documents':'Documented by',method:'Shares a method',
@@ -83,6 +83,23 @@ export function explain([a,,kind,,detail], from) {
     similar: detail ? 'Similar work · '+detail : 'Similar descriptions',
     stack: 'Both use '+detail,
   }[kind];
+}
+
+// The seed and tests understand the full vocabulary. Each deployed bundle
+// only needs verbs that occur in this release, plus reversible history.
+export function vocabulary(k) {
+  const kinds=new Set(['archived','course','tech','concept',...k.edges.map(e=>e[2])]);
+  return Object.fromEntries([...kinds].filter(t=>!['domain','similar','stack'].includes(t))
+    .map(t=>[t,['from','to'].map(id=>describe(['from','to',t],id))]));
+}
+
+export function explain(edge,from){
+  if(typeof __ATLAS_RELATIONS__==='undefined')return describe(edge,from);
+  const [a,,kind,,detail]=edge;
+  if(kind==='domain')return detail;
+  if(kind==='stack')return 'Both use '+detail;
+  if(kind==='similar')return detail?'Similar work · '+detail:'Similar descriptions';
+  return __ATLAS_RELATIONS__[kind][a===from?0:1];
 }
 
 // Production coordinates follow the inventory order. Seed data still uses IDs.

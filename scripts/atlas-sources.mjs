@@ -77,8 +77,10 @@ export function sourceFiles(paths) {
   const extra = paths.filter(p=>/^(?:[\w-]+\/){1,3}(?:package\.json|pyproject\.toml|Cargo\.toml|requirements\.txt|README\.md|overview\.md|architecture\.md)$/.test(p) &&
     !/(^|\/)(?:vendor|build|dist|node_modules|tests?|examples?|migrations|target)\//i.test(p))
     .sort().slice(0,5);
+  const schemas=paths.filter(p=>/^(?:[\w-]+\/){0,3}[\w-]+\.schema\.json$/.test(p) &&
+    !/(^|\/)(?:vendor|build|dist|node_modules|tests?|examples?|fixtures|target)\//i.test(p)).sort().slice(0,2);
   const reports = paths.filter(p=>/^(?:lab_\d+\/report|8sem\/networks)\.md$/.test(p)).sort().slice(0,10);
-  return [...manifests.filter(p=>paths.includes(p)), ...workflows,...code,...architecture,...tooling.filter(p=>!code.includes(p)),...reports,...extra,...secondary.filter(p=>!manifests.includes(p))];
+  return [...manifests.filter(p=>paths.includes(p)), ...workflows,...code,...architecture,...tooling.filter(p=>!code.includes(p)),...reports,...extra,...schemas,...secondary.filter(p=>!manifests.includes(p))];
 }
 
 export function isStub(paths) {

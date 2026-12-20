@@ -76,7 +76,7 @@ export function galaxies(graph,month) {
       if (!old || score>old.score || score===old.score && n.id<old.id) reps.set(g,{id:n.id,score});
     }
     const tier=/^(Databases|Service deployment|Web APIs|Web applications)$/.test(c.name) || c.facet==='f'?2:
-      /^(Agent environments|Language models|Text processing|Programming exercises|Python learning|Personal productivity|Generative audio|Developer productivity|Rust & Python|Data science|Agent skills|WebSocket streaming|University courses|Voice & sound|Model benchmarking)$/.test(c.name)?1:0;
+      /^(Administration panels|Telegram sign-in|Consent checks|Socket programming|SMTP delivery|Schema contracts|Agent environments|Language models|Text processing|Programming exercises|Python learning|Personal productivity|Generative audio|Developer productivity|Rust & Python|Data science|Agent skills|WebSocket streaming|University courses|Voice & sound|Model benchmarking)$/.test(c.name)?1:0;
     const ids=[...reps.values()];
     ids.forEach((a,i)=>ids.slice(i+1).forEach(b=>connect(a.id,b.id,c.name,(a.score+b.score)/2,c.id,tier)));
   }
@@ -227,7 +227,7 @@ export function createSky(canvas,select) {
       return;
     }
     if(graph.dual){
-      graph.dual(ctx,w,h,t,hot,hits,light);
+      graph.dual(ctx,w,h,moving?t:0,hot,hits,light);
       if(moving)request();
       return;
     }
@@ -376,7 +376,7 @@ export function createSky(canvas,select) {
       hot=null;
     } else {
       hot=graph.inside?.(e.offsetX,e.offsetY)?null:pick(e);
-      hint.textContent=hot?hot.name+' · '+(graph.dual?hot.children.length+' stars':hot.portals.length+' wormholes'):graph.dual?'Ideas → Stack → Year':'Drag to orbit · Select a galaxy';
+      hint.textContent=hot?hot.name+' · '+(graph.dual?hot.children.length+(graph.hint?' links':' stars'):hot.portals.length+' wormholes'):graph.dual?graph.hint||'Ideas → Stack → Year':'Drag to orbit · Select a galaxy';
     }
     canvas.style.cursor=hot?'pointer':'grab';request();
   };
@@ -388,7 +388,7 @@ export function createSky(canvas,select) {
     if (g) select(g);
   };
   canvas.onpointercancel=()=>drag=null;
-  canvas.onpointerleave=()=>{hot=null;hint.textContent=graph.dual?'Ideas → Stack → Year':'Drag to orbit · Select a galaxy';request();};
+  canvas.onpointerleave=()=>{hot=null;hint.textContent=graph.dual?graph.hint||'Ideas → Stack → Year':'Drag to orbit · Select a galaxy';request();};
   canvas.onwheel=e=>{
     if (!flight && !e.ctrlKey && e.deltaY<0 && document.activeElement===canvas && hot) {
       e.preventDefault();select(hot);
@@ -413,7 +413,7 @@ export function createSky(canvas,select) {
         previous=new Map();
       }
       graph=next;flight=trip;canvas.hidden=false;hot=drag=null;
-      hint.textContent=trip?'Flight in progress':graph.dual?'Ideas → Stack → Year':'Drag to orbit · Select a galaxy';
+      hint.textContent=trip?'Flight in progress':graph.dual?graph.hint||'Ideas → Stack → Year':'Drag to orbit · Select a galaxy';
       resize();
     },
     hide(){canvas.hidden=true;flight=null;},

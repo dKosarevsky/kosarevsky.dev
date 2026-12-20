@@ -9,6 +9,12 @@ from atlas_discovery import TECH
 
 # Canonical name, section, synonyms (also used for query expansion).
 VOCAB = {
+    'Schema contracts': (4, r'runtime schemas are packaged|trace schema|json schemas? for|schema export|export schema|to json schema|generate pydantic models|schema contracts?'),
+    'Administration panels': (5, r'admin dashboards?|админки для всех моделей'),
+    'Telegram sign-in': (5, r'telegram (?:login|authentication)|вход через telegram'),
+    'Consent checks': (5, r'consent checks?|действующем согласии|согласие отозвано'),
+    'SMTP delivery': (5, r'smtp delivery'),
+    'Socket programming': (5, r'socket programming'),
     'WebSocket streaming': (5, r'websockets?|web socket'),
     'JSON Lines': (5, r'jsonl|ndjson|json lines'),
     'Parquet': (4, r'parquet'),
@@ -168,6 +174,15 @@ def enrich(docs, concepts, origins, tech, witnesses=None, readmes=None):
             for line,s in enumerate(text.splitlines(),1):
                 if re.match(r'^\s*(#|//|\*)',s):
                     continue
+                if file.endswith('.py') and not re.search(r'(^|/)(?:scripts|fixtures|tests?|templates?|docs)/',file):
+                    for name,pattern in [('Schema contracts',r"@schema_app\.command\(['\"](?:export|validate)['\"]\)"),
+                        ('SMTP delivery',r'\bsmtplib\.SMTP(?:_SSL)?\s*\('),
+                        ('Socket programming',r'\bsocket\.socket\(\s*socket\.AF_'),
+                        ('Administration panels',r'\badmin\.site\.(?:urls|register\()')]:
+                        if re.search(pattern,s):
+                            record(name,file,line,'Implementation')
+                    if re.search(r'согласие отозвано|consent_revoked',s,re.I):
+                        record('Consent checks',file,line,'Example')
                 if re.search(r'\b(?:WebSocketPair|WebSocketUpgrade|new WebSocket)\b|[Uu]pgrade.{0,30}websocket',s,re.I):
                     record('WebSocket streaming',file,line,'Implementation')
                 if re.search(r'\.(?:jsonl|ndjson)\b',s,re.I):
@@ -201,7 +216,7 @@ def enrich(docs, concepts, origins, tech, witnesses=None, readmes=None):
         if found:
             features[key]=found
         for name,(_,_,mode) in found.items():
-            if name in RULES and mode in ('Implementation','Mention'):
+            if name in RULES and (mode in ('Implementation','Mention') or name=='Consent checks' and mode=='Example'):
                 signals[name][key]='t' if mode=='Mention' else 'f'
     for name,rows in signals.items():
         if len(rows)<2:
@@ -251,6 +266,7 @@ def ontology(concepts, sections):
     broader = {'LLM evaluation':'Model benchmarking','Image augmentation':'Computer vision','Image processing':'Computer vision',
                'Speech recognition':'Voice interfaces','Leaderboard submissions':'Anvil leaderboard',
                'Agent reliability':'Agent evaluation','Agent games':'Agent environments',
+               'Socket programming':'Network programming','SMTP delivery':'Network programming',
                'Data pipelines':'Data engineering','Interactive atlases':'Interactive visualization'}
     parents={}
     for i,name in enumerate(concepts):
