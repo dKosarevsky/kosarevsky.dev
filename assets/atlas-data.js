@@ -121,7 +121,10 @@ export function makeAtlas(projects, { owners, repos, activity, snippets, sites, 
     const host = slug + '.kosarevsky.dev';
     if (nodes.some(n => n.links.some(([label]) => label === host))) continue;
     const link = [host, 'https://' + host + '/'];
-    const matching = nodes.filter(n => n.kind === 'Repository' && n.repo.split('/')[1].toLowerCase() === slug);
+    // The book's custom domain and GitHub Pages mirror share a published edition.
+    const matching = nodes.filter(n => n.kind === 'Repository' &&
+      (n.repo.split('/')[1].toLowerCase() === slug ||
+       slug==='agent-patterns' && n.repo==='agent-axiom/agent-patterns-site'));
     if (matching.length === 1) matching[0].links.unshift(link);
     else nodes.push({id:'site:'+slug,group:5,name:slug,kind:'Website',links:[link]});
   }
