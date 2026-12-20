@@ -15,21 +15,21 @@ export function initAtlas(host,projects,motion) {
   const domains=new Set(roots.flatMap(n=>n.links.map(([l])=>l)).filter(l=>l.endsWith('.kosarevsky.dev')));
   $('#atlas-stats').textContent=roots.filter(n=>n.repo).length+' repositories  /  '+domains.size+' subdomains  /  '+graph.count+' connections';
   const range=$('input[type=range]');
-  const months=[...new Set(all.flatMap(({dates:[start,end,counts={}]=[]})=>[start,end,...Object.keys(counts)]).filter(Boolean))].sort();
+  const months=[...new Set([...graph.changes.map(row=>row[0]),...all.flatMap(({dates:[start,end,counts={}]=[]})=>[start,end,...Object.keys(counts)]).filter(Boolean)])].sort();
   range.max=String(months.length);
   range.value=range.max;
   const input=$('input[type=search]');
   for (const field of host.querySelectorAll('.atlas-tools,.atlas-trails,.atlas-index label')) field.hidden=false;
   $('.atlas-controls').hidden=!sky;
   if (!sky) $('.atlas-stage').hidden=true;
-  $('.atlas-nav').textContent='Living universe · '+graph.sky.length+' galaxies';
+  $('.atlas-nav').textContent='Universe 3.0 · '+graph.sky.length+' galaxies';
   signal.textContent='Each bright star is a project. Select a galaxy.';
   list.replaceChildren();
   for (const g of graph.sky) {
     const btn=document.createElement('button');
     btn.className='atlas-row';
     btn.style.setProperty('--hue',g.color);
-    for (const [tag,s] of [['span',g.name],['small',g.type||g.children.length]]) {
+    for (const [tag,s] of [['span',g.name],['small',g.children.length+' stars']]) {
       const label=document.createElement(tag);label.textContent=s;btn.append(label);
     }
     btn.onclick=()=>open('select',g);

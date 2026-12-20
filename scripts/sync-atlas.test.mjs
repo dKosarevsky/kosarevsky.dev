@@ -227,3 +227,38 @@ test('summary measures the change in links without counting a score change as a 
   assert.deepEqual(changes(before,after)[1],[1,0,0]);
   assert.deepEqual(changes(before,after)[4],[1,1,0]);
 });
+
+test('TSX and nested manifests are bounded and exclude dependencies',()=>{
+  const files=sourceFiles(['native/Cargo.toml','src/app.tsx','src/core.ts','src/../package.json',
+    'node_modules/ui/package.json',...Array.from({length:10},(_,i)=>'web/'+i+'/package.json')]);
+  assert.equal(files.length,7);
+  assert.ok(files.includes('native/Cargo.toml') && files.includes('src/app.tsx'));
+  assert.ok(files.every(p=>!p.includes('..') && !p.includes('node_modules')));
+});
+
+test('wormholes include every pair of homes, all reasons and traversable steps',()=>{
+  const nodes=['a','b','c'].map((id,i)=>({id,name:id,role:'Project',group:[0,3,6][i]}));
+  for(const ids of [['a','b','c'],['c','b','a']]) {
+    const g=galaxies(snapshot(nodes,null,{edges:[],concepts:{Theme:ids,Other:['a','b']}}));
+    assert.equal(g.bridges.length,3);
+    assert.deepEqual(g.bridges[0][2],['Theme','Other']);
+    for(const [x,y,,path] of g.bridges) {
+      assert.ok(x.children.includes(g.byId.get(path[0])) && y.children.includes(g.byId.get(path.at(-1))));
+      assert.deepEqual(route(g.edges,path[0],path.at(-1)),path);
+    }
+  }
+});
+
+test('monthly observations restore removed links and discard private endpoints',async()=>{
+  const {history}=await import('./sync-atlas.mjs');
+  const nodes=['a','b','c'].map(id=>({id,group:0,dates:['2024-01']}));
+  const old={topics:{a:0,b:0,c:0},edges:[['a','b','uses',90]],stubs:[]};
+  old.history=history(null,old,'2025-01');
+  const next={...old,edges:[['a','c','uses',90]]};
+  next.history=history(old,next,'2025-03');
+  assert.deepEqual(snapshot(nodes,'2025-02',next).edges.map(e=>e.slice(0,2)),[['a','b']]);
+  assert.deepEqual(snapshot(nodes,'2025-03',next).edges.map(e=>e.slice(0,2)),[['a','c']]);
+  assert.deepEqual(history(next,next,'2025-04'),next.history);
+  assert.equal(history(next,{...old,topics:{a:0},edges:[]},'2025-04')[1].length,0);
+  assert.deepEqual(history(next,next,'2027-12'),['2026-01',[]]);
+});

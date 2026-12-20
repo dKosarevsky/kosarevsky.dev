@@ -54,6 +54,9 @@ export function connections(nodes, knowledge = index.knowledge) {
 
 export function explain([a,,kind,,detail], from) {
   return {
+    teaches:a===from?'Teaches':'Taught in',
+    explores:a===from?'Explores':'Explored in',
+    archived:'Observed in this month',
     depends: a === from ? 'Depends on' : 'Required by',
     optional: a === from ? 'Optional dependency' : 'Optional component of',
     imports: a === from ? 'Imports' : 'Imported by',
@@ -148,6 +151,7 @@ export function makeAtlas(projects, { owners, repos, activity, snippets, sites, 
   }
   for (const n of nodes) {
     if (n.parent || n.stub || ['Activity','Gist','Fork'].includes(n.kind)) continue;
+    n.pos=knowledge?.positions?.[n.id];
     n.role = knowledge?.formats?.[n.id] || (
       ['dKosarevsky','npx_card'].includes(n.id)?'Profile':n.id==='anima-dao'?'Creative work':n.id==='animo'?'Design':
       ['agent-arch','agent-patterns-site'].includes(n.id)?'Book':
@@ -162,6 +166,15 @@ export function snapshot(all, month, knowledge = index.knowledge) {
   const byId = new Map(nodes.map(n=>[n.id,n]));
   const roots = nodes.filter(n=>!n.parent);
   const edges = connections(nodes,knowledge);
+  const [since,changes=[]]=knowledge.history||[];
+  if (month && since && month>=since) {
+    for (const [date,a,b,added] of [...changes].reverse()) {
+      if (date<=month || !byId.has(a) || !byId.has(b)) continue;
+      const i=edges.findIndex(e=>e.slice(0,2).includes(a) && e.slice(0,2).includes(b));
+      if (added && i>=0) edges.splice(i,1);
+      if (!added && i<0) edges.push([a,b,'archived',70]);
+    }
+  }
   const count = edges.length;
   for (const edge of edges) {
     if (edge[2]==='ref' && edge.slice(0,2).includes('iu7')) edge[2]='course';
@@ -178,18 +191,19 @@ export function snapshot(all, month, knowledge = index.knowledge) {
   }));
   function hubs(table,kind) {
     const result = [];
-    for (const [name,ids] of Object.entries(table || {})) {
+    for (const [i,[name,ids]] of Object.entries(table || {}).entries()) {
       const children = ids.map(id=>byId.get(id)).filter(n=>n && !n.stub);
       if (children.length<(kind==='Technology'?1:2)) continue;
       const group = children[0].group;
       const hub = {name,id:kind+':'+name,kind,group,color:groups[group][1],hub:true,children};
+      if (kind==='Concept') hub.section=knowledge.sections?.[i];
       if (kind==='Concept' || kind==='Technology') {
         byId.set(hub.id,hub);
         for (const n of children) {
           const tech=kind==='Technology';
           const edge=[n.id,hub.id,tech?'tech':'concept',tech?25:50];
           if (tech) edge.source=knowledge.tech[name].find(r=>r[0]===n.id).slice(1);
-          else if (knowledge.auto?.[name]?.includes(n.id)) edge.source=['phrase'];
+          else edge.source=[knowledge.evidence?.[i]?.[ids.indexOf(n.id)]||'a'];
           edges.push(edge);
         }
       }
@@ -209,5 +223,8 @@ export function snapshot(all, month, knowledge = index.knowledge) {
   for (const topic of topics) {
     topic.systems=systems.filter(h=>h.children.filter(n=>n.group===topic.group).length>=2);
   }
-  return {nodes,byId,roots,edges,count,topics,concepts,systems,tech};
+  const folders=['Agents & models','Sound & music','Games','Research & culture','Data & vision','Engineering & learning']
+    .map((name,i)=>({name,kind:'Field',id:'Field:'+i,color:groups[i][1],group:i,hub:true,
+      children:concepts.filter(h=>h.section===i)})).filter(h=>h.children.length);
+  return {nodes,byId,roots,edges,count,topics,concepts,systems,tech,folders,since,changes};
 }

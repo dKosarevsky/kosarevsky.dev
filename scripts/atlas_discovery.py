@@ -2,6 +2,7 @@
 from collections import defaultdict, Counter
 import json
 import re
+import networkx as nx
 
 TECH = {
     'pip:streamlit':'Streamlit', 'pip:django':'Django', 'cargo:pyo3':'PyO3',
@@ -10,7 +11,11 @@ TECH = {
     'npm:three':'Three.js', 'npm:react':'React', 'npm:next':'Next.js', 'pip:numpy':'NumPy',
     'pip:opencv-python':'OpenCV', 'pip:cv2':'OpenCV', 'pip:albumentationsx':'AlbumentationsX',
     'pip:scikit-learn':'scikit-learn', 'pip:sklearn':'scikit-learn', 'pip:pytest':'pytest',
-    'pip:mcp':'MCP', 'npm:@modelcontextprotocol/sdk':'MCP', 'pip:fastmcp':'MCP',
+    'pip:django-rest-framework':'Django REST Framework', 'pip:psycopg2':'PostgreSQL',
+    'pip:psycopg2-binary':'PostgreSQL', 'pip:pymongo':'MongoDB', 'pip:sqlalchemy':'SQLAlchemy',
+    'npm:vue':'Vue', 'npm:svelte':'Svelte', 'npm:vite':'Vite', 'npm:vitest':'Vitest',
+    'npm:typescript':'TypeScript', 'npm:express':'Express', 'npm:playwright':'Playwright',
+    'npm:@playwright/test':'Playwright','pip:mcp':'MCP', 'npm:@modelcontextprotocol/sdk':'MCP', 'pip:fastmcp':'MCP',
 }
 STRUCTURE = {'Dockerfile':'Docker', 'docker-compose.yml':'Docker Compose', 'compose.yaml':'Docker Compose',
              'compose.yml':'Docker Compose', 'Cargo.toml':'Rust', 'pyproject.toml':'Python',
@@ -26,7 +31,7 @@ STOP = set(('the and this are for with from into that your using used can use ou
             'first repository based line tests test app support agent-axiom axiom kosarevsky dkosarevsky').split())
 
 
-def technologies(docs, imports, manifests, package_line):
+def technologies(docs, imports, manifests, package_line, read_packages):
     result = defaultdict(list)
     for d, modules, packages in zip(docs, imports, manifests):
         hits = {}
@@ -39,7 +44,36 @@ def technologies(docs, imports, manifests, package_line):
         for path in sorted(d.get('paths',[])):
             if path in STRUCTURE:
                 hits[STRUCTURE[path]]=['tree',path]
-        for file in ('requirements.txt','scripts/atlas-requirements.txt'):
+        if not d.get('repo') and re.search(r'\bfortran\b',d.get('copy',''),re.I):
+            hits['Fortran']=['description']
+        for file,text in sorted(d['files'].items()):
+            base=file.split('/')[-1]
+            if file.startswith(('docs/','prototypes/')) or base not in FILES.values():
+                continue
+            if base=='Cargo.toml':
+                hits.setdefault('Rust',['tree',file])
+            if base=='pyproject.toml':
+                hits.setdefault('Python',['tree',file])
+            if base=='package.json':
+                try:
+                    dev=json.loads(text).get('devDependencies',{})
+                    if isinstance(dev,dict):
+                        for name in sorted(dev):
+                            tool=TECH.get('npm:'+name)
+                            line=package_line(text,'npm',name) if tool else None
+                            if line:
+                                hits.setdefault(tool,['manifest',file,line])
+                except (ValueError,AttributeError,RecursionError):
+                    pass
+            if '/' in file:
+                for eco,(_,keys) in read_packages({base:text}).items():
+                    for key in sorted(keys & TECH.keys()):
+                        line=package_line(text,eco,key.split(':',1)[1])
+                        if line:
+                            hits.setdefault(TECH[key],['manifest',file,line])
+        for file in sorted(d['files']):
+            if file.startswith('docs/') or not (file.endswith('/requirements.txt') or file in ('requirements.txt','scripts/atlas-requirements.txt')):
+                continue
             for line,text in enumerate(d['files'].get(file,'').splitlines(),1):
                 match=re.match(r'^\s*([a-zA-Z0-9._-]+)(?=[\[<>=~!;\s]|$)',text)
                 if match and (name:=TECH.get('pip:'+match[1].lower())):
@@ -50,13 +84,7 @@ def technologies(docs, imports, manifests, package_line):
                 line = package_line(d['files'][file],eco,key.split(':',1)[1])
                 if line:
                     hits[TECH[key]]=['manifest',file,line]
-        # Some browser applications bundle Three.js from devDependencies.
-        if 'package.json' in d['files']:
-            try:
-                if 'three' in json.loads(d['files']['package.json']).get('devDependencies',{}):
-                    hits['Three.js']=['manifest','package.json',package_line(d['files']['package.json'],'npm','three')]
-            except (ValueError,TypeError,AttributeError,RecursionError):
-                pass
+        # Explicit imports supersede manifest matches.
         for key in sorted(modules.keys() & TECH.keys()):
             file,line=next(iter(modules[key].items()))
             hits[TECH[key]]=['import',file,line]
@@ -69,7 +97,10 @@ def phrases(docs, fields, concepts, similarity):
     """Rank repeated title/intro/README bigrams by their E5 proximity to the documents.
     Merge high-confidence synonyms only with lexical or membership support.
     """
+    # TextRank over a bounded co-occurrence graph. E5 confirms a phrase
+    # independently in two documents before a new label can be published.
     candidates = defaultdict(dict)
+    graph = nx.Graph()
     for i,(doc,parts) in enumerate(zip(docs,fields)):
         for rank,part in enumerate(parts):
             words=part[:500].split()
@@ -77,11 +108,17 @@ def phrases(docs, fields, concepts, similarity):
                           if a not in STOP and b not in STOP and a!=b and
                           re.fullmatch('[a-z]{3,16}',a) and re.fullmatch('[a-z]{3,16}',b))
             for term,n in pairs.items():
+                a,b=term.split()
+                graph.add_edge(a,b,weight=graph.get_edge_data(a,b,{}).get('weight',0)+n)
                 candidates[term][i]=max(candidates[term].get(i,0),min(2,n)+2-rank)
     terms=[t for t,idx in candidates.items() if 2<=len(idx)<=10 and sum(idx.values())>=4]
-    terms=sorted(terms,key=lambda t:(-sum(candidates[t].values()),t))[:36]
     if not terms:
         return {}
+    ranks={node:1.0 for node in graph}
+    strength=dict(graph.degree(weight='weight'))
+    for _ in range(12):
+        ranks={a:.15+.85*sum(ranks[b]*w['weight']/strength[b] for b,w in graph[a].items()) for a in graph}
+    terms=sorted(terms,key=lambda t:(-sum(candidates[t].values())*sum(ranks[w] for w in t.split()),t))[:48]
     anchors=list(concepts)
     selected=sorted({i for t in terms for i in candidates[t]})
     texts=terms+anchors+[' '.join(fields[i])[:720] for i in selected]
@@ -143,8 +180,11 @@ def formats(docs, fields, groups):
     for doc,parts in zip(docs,fields):
         id=doc['id']
         text=' '.join(parts[:2])+' '+parts[2][:200]
-        if groups[id]==3 and re.search(r'\b(book|textbook|книга|учебник)\b',text):
+        if re.search(r'\b(book|textbook|книга|учебник)\b',' '.join(parts[:2])) or (
+                groups[id]==3 and re.search(r'\b(book|textbook|книга|учебник)\b',parts[2][:150])):
             result[id]='Book'
-        elif groups[id]==4 and re.search(r'\b(music i compose|original music|music album|artist discography)\b',text):
+        elif re.search(r'\b(music i compose|original music|music album|artist discography)\b',text):
             result[id]='Creative work'
+        elif re.search(r'\b(planned|planning stage|design proposal)\b',text):
+            result[id]='Design'
     return result

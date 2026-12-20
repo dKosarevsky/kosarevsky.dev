@@ -136,11 +136,15 @@ export function drawAtlas(canvas,topics,choose,back,relations,explain,semanticZo
     const points = [];
     const focus = picked || branch;
     const origin = {...center,node:focus,origin:true};
-    const nodes = picked ? peers : items;
+    let nodes = picked ? peers : items;
+    if (branch && !picked && !path) {
+      // Nearby projects share angular sectors, with room for distinct labels.
+      nodes=[...nodes].sort((a,b)=>Math.atan2(a.pos?.[1]||0,a.pos?.[0]||0)-Math.atan2(b.pos?.[1]||0,b.pos?.[0]||0));
+    }
     nodes.forEach((n,i)=>{
       const compact = overview && n.kind;
       const slot = n.kind ? (i+.5)/nodes.length : (n.group+.5)/8;
-      const a = angle+(path ? -Math.PI*.75+i*tau/nodes.length : overview ? slot*tau-Math.PI/2 : i*2.39996);
+      const a = angle+(path ? -Math.PI*.75+i*tau/nodes.length : overview ? slot*tau-Math.PI/2 : branch && !picked ? i*tau/nodes.length : i*2.39996);
       const r = overview || path ? 1 : .37+.77*Math.sqrt((i+.5)/nodes.length);
       const depth = Math.sin(a)*.26 + (noise(i+30)-.5)*.26;
       const s = scale * r * (1+depth*tilt*.45);

@@ -212,6 +212,28 @@ export function changes(before,after) {
   });
 }
 
+// Retain up to 24 monthly observations of automatic links, using current
+// public identifiers only. Never copy untrusted live strings into the index.
+export function history(previous, current, month) {
+  const ids=new Set(Object.keys(current.topics).filter(id=>!current.stubs.includes(id)));
+  const key=([a,b])=>[a,b].sort().join('|');
+  const live=new Set(current.edges.map(key));
+  const first=previous?.history?.[0];
+  if (typeof first!=='string' || !/^\d{4}-(0[1-9]|1[0-2])$/.test(first) || first>month) return [month,[]];
+  const changes=(previous.history[1]||[]).filter(([date,a,b])=>
+    typeof date==='string' && /^\d{4}-(0[1-9]|1[0-2])$/.test(date) && date<=month && date>=first && ids.has(a) && ids.has(b));
+  const old=new Set(previous.edges.map(key));
+  for (const [rows,set,on] of [[previous.edges,live,0],[current.edges,old,1]]) {
+    for (const [a,b] of rows) if (ids.has(a) && ids.has(b) && !set.has(key([a,b]))) {
+      changes.push([month,a,b,on]);
+    }
+  }
+  const floor=new Date(month+'-01T00:00:00Z');
+  floor.setUTCMonth(floor.getUTCMonth()-23);
+  const start=[first,floor.toISOString().slice(0,7)].sort()[1];
+  return [start,changes.filter(([date])=>date>start).map(([date,a,b,on])=>[date,a,b,Number(on===1)])];
+}
+
 async function main() {
   const {CF_ZONE_ID, CF_DNS_TOKEN, GITHUB_TOKEN, GITHUB_OUTPUT, GITHUB_EVENT_NAME} = process.env;
   let sites = seed.sites;
@@ -244,20 +266,25 @@ async function main() {
   const {topics,edges,concepts,systems} = data.knowledge;
   console.log('Semantic atlas: %d classifications, %d links, %d concepts, %d ecosystems',
     Object.keys(topics).length,edges.length,Object.keys(concepts).length,Object.keys(systems).length);
+  let previous='', baseline;
+  if (GITHUB_OUTPUT || process.env.GITHUB_STEP_SUMMARY) {
+    const response=await fetch('https://'+domain+'/assets/atlas-index.js',{signal:AbortSignal.timeout(15000)});
+    if (!response.ok) throw Error('Cannot preserve public atlas history');
+    previous=await response.text();
+    baseline=JSON.parse(/^export const knowledge = (.*);$/m.exec(previous)[1]);
+    data.knowledge.history=history(baseline,data.knowledge,new Date().toISOString().slice(0,7));
+  }
   const source = serialize(data);
   if (process.argv.includes('--dry-run')) return;
   await writeFile(new URL('../assets/atlas-index.js',import.meta.url),source);
   if (process.env.GITHUB_STEP_SUMMARY || (GITHUB_EVENT_NAME === 'schedule' && GITHUB_OUTPUT)) {
-    let previous='';
     try {
-      const res=await fetch('https://'+domain+'/assets/atlas-index.js',{signal:AbortSignal.timeout(15000)});
-      if (res.ok) previous=await res.text();
-      const baseline=JSON.parse(/^export const knowledge = (.*);$/m.exec(previous)[1]);
+      const [right,total,independent,count]=data.knowledge.audit;
       const labels=['Projects','Automatic pairs','Concepts','Ecosystems','Technology memberships'];
       const summary=changes(baseline,data.knowledge).map(([n,plus,minus],i)=>
         '| '+labels[i]+' | '+n+' | +'+plus+' | −'+minus+' |');
       if (process.env.GITHUB_STEP_SUMMARY) await appendFile(process.env.GITHUB_STEP_SUMMARY,
-        ['## Atlas changes','| Index | Current | Added | Removed |','|---|---:|---:|---:|',...summary,''].join('\n'));
+        ['## Atlas changes','Leave-one-out agreement '+right+'/'+total+' · concept support beyond ID lists '+independent+'/'+count,'','| Index | Current | Added | Removed |','|---|---:|---:|---:|',...summary,''].join('\n'));
     } catch {
       console.warn('Atlas comparison unavailable. Proceeding with validated inputs.');
     }

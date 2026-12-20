@@ -160,7 +160,16 @@
         </div>
         <div class="atlas-trails" hidden>
           <span class="atlas-signal mono" role="status">Select a star or zoom into a group</span>
-          <button data-map="discover">✧ Explore unexpected connections</button>
+          <div class="atlas-discover">
+            <select aria-label="Discover a route">
+              <option value="surprise">Surprise me</option>
+              <option value="ai">Explore my AI research</option>
+              <option value="far">Take me somewhere unexpected</option>
+              <option value="history">Follow the evolution of my work</option>
+              <option value="connect">Connect two projects</option>
+            </select>
+            <button data-map="discover">✦ Discover</button>
+          </div>
         </div>
         <div class="atlas-frame">
           <div class="atlas-stage">
@@ -188,7 +197,7 @@
             <div class="atlas-list"><a href="https://github.com/dKosarevsky">Browse GitHub</a></div>
           </div>
         </div>
-        <p class="atlas-caption" id="atlas-history" hidden>Replay shows creation, latest updates and up to 100 recent default-branch commits per original repository. Links reflect today’s graph. Undated work appears at Present.</p>
+        <p class="atlas-caption" id="atlas-history" hidden>Replay shows creation, latest updates and up to 100 recent default-branch commits per original repository. Automatic links follow monthly observations where available. Earlier links, topics and groups are reconstructed from current evidence. Undated work appears at Present.</p>
       </section>
     </section>
     <section class="outro wrap"><span class="eyebrow">MORE ON GITHUB</span><a href="https://github.com/dKosarevsky" target="_blank" rel="noopener noreferrer"><span>Keep exploring.</span><span aria-hidden="true">↗</span></a></section>

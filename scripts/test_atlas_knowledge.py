@@ -192,3 +192,45 @@ const ignored = "import foo from 'bar'";""", [('npm:@org/tool',1),('npm:lib',2)]
         d=doc('new')
         d['files']['requirements.txt']='# torch\nonnxruntime==1.2\n-r extra.txt'
         self.assertEqual(build([d],matrix)['tech'],{'ONNX Runtime':[['new','manifest','requirements.txt',2]]})
+
+    def test_nested_manifests_tsx_and_exact_package_name(self):
+        d=doc('new')
+        d['files']={
+            'native/Cargo.toml':'[package]\nname="native"',
+            'ui/package.json':'{\n "dependencies":{\n "@lib/react":"1",\n "react":"19"\n}\n}',
+            'ui/main.tsx':'import {Canvas} from "three"; const element=<span/>',
+            'ui/lib.ts':'import type { Thing } from "next";'
+        }
+        tools=build([d],matrix)['tech']
+        self.assertEqual(tools['React'],[['new','manifest','ui/package.json',4]])
+        self.assertEqual(tools['Rust'],[['new','tree','native/Cargo.toml']])
+        self.assertEqual(tools['Three.js'][0][1:3],['import','ui/main.tsx'])
+        self.assertEqual(tools['Next.js'][0][1:3],['import','ui/lib.ts'])
+
+    def test_independent_concepts_and_no_project_name_shortcut(self):
+        docs=[doc('a',description='A web application with PostgreSQL.'),
+              doc('b',description='A task management web application.'),
+              doc('c',description='Personal assistant for a travelling team.')]
+        k=build(docs,matrix)
+        self.assertEqual(k['concepts']['Personal productivity'],['b','c'])
+        self.assertEqual(k['concepts']['Web applications'],['a','b'])
+        self.assertEqual(k['audit'],[0,0,4,4])
+        self.assertEqual(k['evidence'],['tt','tt'])
+        self.assertEqual(set(k['positions']),{'a','b','c'})
+        self.assertEqual(k['edges'],[])
+
+    def test_medium_and_status_are_separate(self):
+        a=doc('manual',description='A book about audio agents',label=0)
+        b=doc('encoder',description='A planned speech recognition API.')
+        c=doc('converter',description='File converter for music.')
+        c['files']['README.md']='[Book](https://example.com)'
+        k=build([a,b,c],matrix)
+        self.assertEqual(k['formats'],{'manual':'Book','encoder':'Design'})
+        self.assertEqual(k['topics'],{'manual':0,'encoder':4,'converter':5})
+        self.assertEqual(k['audit'][:2],[0,1])
+
+    def test_new_verbs_need_a_target(self):
+        for verb in ('explores','teaches'):
+            a,b=doc('x'),doc('y',repo='org/new')
+            a['files']['README.md']=verb+' https://github.com/org/new'
+            self.assertEqual(build([a,b],matrix)['edges'][0][2],verb)

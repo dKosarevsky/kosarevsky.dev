@@ -60,6 +60,18 @@ export function flight(path,explain,edgeFor,ui,onExit,enabled) {
       const color=path[at].color;
       light(X,Y,f*.84,color,.24);
       c.globalCompositeOperation='lighter';
+      // Perspective throat. Opposite twists converge on the next stop.
+      if (speed>0) {
+        for (let j=0;j<38;j++) {
+          const u=(j/38+phase*2)%1,r=f*.12/(1.08-u);
+          const a=5*u+step*3;
+          c.strokeStyle=color+Math.round(150*speed*(1-u)).toString(16).padStart(2,'0');
+          c.lineWidth=1+u*2;
+          c.beginPath();
+          c.ellipse(X+Math.cos(a)*f*.09*(1-u),Y+Math.sin(a)*f*.08*(1-u),r,r*.76,a,0,Math.PI*2);
+          c.stroke();
+        }
+      }
       for (let j=1;j<=680;j++) {
         const depth=((noise(j)*2-z)%2+2)%2+.035;
         const u=(noise(j+35)-.5-x)*f*2/depth,v=(noise(j+942)-.5-y)*f*2/depth;
