@@ -46,7 +46,7 @@ function lens() {
   return layer;
 }
 
-export function drawAtlas(canvas,topics,choose,back,relations) {
+export function drawAtlas(canvas,topics,choose,back,relations,explain) {
   const ctx = canvas.getContext('2d',{alpha:false});
   if (!ctx) return null;
   const core = lens();
@@ -55,7 +55,21 @@ export function drawAtlas(canvas,topics,choose,back,relations) {
   let items=topics, positions=[], hits=[], peers=[];
   let panX=0, panY=0;
   const hint=canvas.parentElement.querySelector('.atlas-hint');
-  const arcs=relations.flatMap(([first,...siblings])=>siblings.map(id=>[first,id]));
+  const arcs=relations;
+  let path=null;
+  function between(a,b) {
+    return arcs.find(([x,y])=>x===a?.id && y===b?.id || x===b?.id && y===a?.id);
+  }
+  function connection(a,b,arc,lit,i) {
+    const [from,,kind,weight]=arc;
+    const weak=kind==='similar' || kind==='stack';
+    ctx.setLineDash(kind==='similar' ? [3,5] : kind==='stack' ? [9,4] : []);
+    ctx.lineWidth=(lit?1.3:.5)+weight/100;
+    const [u,v]=path || a.node.id===from ? [a,b] : [b,a];
+    edge(u,v,path?.length ? '#c8ff64' : u.node.color,weak?.12:.21,lit,i);
+    ctx.setLineDash([]);
+    ctx.lineWidth=1;
+  }
   const stars = Array.from({length:540},(_,i)=>[noise(i),noise(i+300),noise(i+1700)]);
   const sprites = new Map();
   function glow(color) {
@@ -106,14 +120,14 @@ export function drawAtlas(canvas,topics,choose,back,relations) {
     const points = [];
     const focus = picked || branch;
     const origin = {...center,node:focus,origin:true};
-    const nodes = picked ? (peers.length ? peers : items.filter(n=>n!==picked)) : items;
+    const nodes = picked ? peers : items;
     nodes.forEach((n,i)=>{
-      const a = angle+(overview ? (i+.5)/topics.length*tau-Math.PI/2 : i*2.39996);
-      const r = overview ? 1 : .37+.77*Math.sqrt((i+.5)/nodes.length);
+      const a = angle+(path ? -Math.PI*.75+i*tau/nodes.length : overview ? (i+.5)/topics.length*tau-Math.PI/2 : i*2.39996);
+      const r = overview || path ? 1 : .37+.77*Math.sqrt((i+.5)/nodes.length);
       const depth = Math.sin(a)*.26 + (noise(i+30)-.5)*.26;
       const s = scale * r * (1+depth*tilt*.45);
       const p = {node:n,x:center.x+Math.cos(a)*rx*s,y:center.y+Math.sin(a)*ry*s*(1-.27*Math.abs(tilt))+depth*tilt*ry*.5,
-        parent:origin,depth,major:overview,peer:peers.includes(n)};
+        parent:origin,depth,major:overview,peer:!!path || peers.includes(n)};
       points.push(p);
       if (overview) n.children.forEach((child,j)=>{
         const t=j*2.39996+i+angle*.8;
@@ -167,17 +181,21 @@ export function drawAtlas(canvas,topics,choose,back,relations) {
       const lit=p.major || p===hot || p.parent===hot || p.peer;
       const faded=hot && !lit && p.parent!==hot.parent;
       ctx.globalAlpha=faded?.28:1;
-      edge(p.parent,p,p.node.color,p.major?.22:.09,lit,i);
+      if (picked) connection(origin,p,between(picked,p.node), !hot || hot===p, i);
+      else if (!path) edge(p.parent,p,p.node.color,p.major?.22:.09,lit,i);
       ctx.globalAlpha=1;
     }
-    if (!picked) {
+    if (path) {
+      for (let i=1;i<points.length;i++) connection(points[i-1],points[i],between(points[i-1].node,points[i].node),true,i);
+    } else if (!picked) {
       const byId=new Map(points.map(p=>[p.node.id,p]));
-      for (const [from,to] of arcs) {
+      for (const arc of arcs) {
+        const [from,to] = arc;
         const a=byId.get(from), b=byId.get(to);
         if (!a || !b) continue;
         const active=hot && [a,b,a.parent,b.parent].includes(hot);
-        ctx.globalAlpha=active ? .87 : .44;
-        edge(a,b,a.node.color,.19,active,1);
+        ctx.globalAlpha=active ? .95 : hot ? .1 : .38;
+        connection(a,b,arc,active,1);
       }
       ctx.globalAlpha=1;
     }
@@ -220,8 +238,12 @@ export function drawAtlas(canvas,topics,choose,back,relations) {
     }
     if (origin.node) label(origin,origin.node.name,true);
     for (const p of points) if (p.major && p!==hot) label(p,p.node.name,true);
-    if (!overview) for (const p of points) if (p!==hot && p.x>5 && p.x<w-5 && p.y>10 && p.y<h-50) label(p,p.node.name);
-    if (hot) label(hot,hot.node.name,true);
+    if (!overview) for (const p of points) if (p!==hot && p.x>5 && p.x<w-5 && p.y>10 && p.y<h-50) label(p,path?(points.indexOf(p)+1)+' · '+p.node.name:p.node.name);
+    if (hot) label(hot,path ? (points.indexOf(hot)+1)+' · '+hot.node.name : hot.node.name,true);
+    if (picked) {
+      const arc=hot && between(picked,hot.node);
+      hint.textContent=arc ? explain(arc,picked.id) : peers.length ? 'Explore a connection' : 'Select the center to return';
+    }
     if (moving) request();
   }
   function request() {
@@ -268,7 +290,7 @@ export function drawAtlas(canvas,topics,choose,back,relations) {
   function zoom(factor) {
     goal=clamp(goal*factor,.75,2.6);
     pan(panX,panY);
-    hint.textContent=goal>1 ? 'Drag to pan · Select to explore' : 'Drag to orbit · Select to explore';
+    hint.textContent=path ? 'Shortest path · '+(path.length-1)+(path.length===2?' link':' links') : goal>1 ? 'Drag to pan · Select to explore' : 'Drag to orbit · Select to explore';
     request();
   }
   canvas.onpointerdown=e=>{
@@ -327,7 +349,8 @@ export function drawAtlas(canvas,topics,choose,back,relations) {
   };
   return {
     zoom,
-    show(next,focus,connections,topic) {
+    show(next,focus,connections,topic,trail=null) {
+      path=trail;
       items=next; picked=focus; branch=topic; peers=connections;
       hover=null; velocity=angle=tilt=0; goal=1; start=performance.now(); zoom(1);
     },

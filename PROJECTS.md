@@ -66,13 +66,30 @@ Recheck the current state, public access and destination before adding it to the
 
 ## Project atlas
 
-The About map is a separate, searchable index. The selected-work filters stay curated. The atlas groups projects by topic and keeps a project’s site, package and public code together. A fork is marked as a fork. Related-work paths are editorial connections, not claims of software dependencies.
+The About map is a separate, searchable index. The selected-work filters stay curated. The atlas groups projects by topic and keeps a project’s site, package and public code together. A fork is marked as a fork. Select a project to inspect the reason for each connection. Find a path traces the fewest project links to a reachable destination, traversing either direction. Topic membership alone never creates a path.
 
 ### Automated updates
 
 The Pages workflow refreshes the atlas on main pushes, manual runs on main and every six hours at 02:23, 08:23, 14:23 and 20:23 UTC. Scheduled runs skip deployment when the public index is unchanged. The runner regenerates `assets/atlas-index.js` before validation and bundling. It never commits to the repository. Pull requests and local builds use the checked-in editorial snapshot. Test the live APIs with `node scripts/sync-atlas.mjs --dry-run` on Node 22+.
 
-The public GitHub inputs are owner repositories of dKosarevsky, agent-axiom and Absolentia, public gists of dKosarevsky and external public commit and PR author matches. Search covers up to the latest 1,000 results per query, including inherited commit histories. Existing editorial IDs, descriptions and links take priority. New entries use the repository name and topics for classification, with Open source as the default. Forks remain marked. Promote projects to the featured collection separately in `assets/projects.js`.
+The public GitHub inputs are owner repositories of dKosarevsky, agent-axiom and Absolentia, public gists of dKosarevsky and external public commit and PR author matches. Search covers up to the latest 1,000 results per query, including inherited commit histories. Existing editorial IDs, descriptions and links take priority. New entries use the semantic classification below. Forks remain marked. Promote projects to the featured collection separately in `assets/projects.js`.
+
+### Semantic graph
+
+The runner reads public repository descriptions, topics, root README.md and manifests (package.json, pyproject.toml, Cargo.toml) and the headings, description and introductory text of approved project sites. Each document is capped at 64 KiB. The public text fetcher uses no credentials. The runner never installs project dependencies or executes code from those sources.
+
+Quantized [MiniLM](https://huggingface.co/Xenova/all-MiniLM-L6-v2) runs on CPU via ONNX Runtime after checksum verification. The model and tokenizer stay on the runner. Each new repository or independent site gets a topic based on its text, domain terms and similarity to the seven topic descriptions and reviewed examples. English prose provides the strongest signal. Russian keywords supplement it. Uncertain matches land in Open source. Existing editorial labels remain authoritative. Forks, gists and other people's repositories stay separate.
+
+The build prioritizes declared package matches and explicit README links. Shared packages and similar descriptions suggest weaker connections. Degree limits reduce clutter. Existing handpicked pairs fill in gaps. A dashed edge denotes a shared dependency or inferred similarity. Scores control drawing weight and ranking and are not probabilities. Only topic IDs and compact link records go into the public semantic index.
+
+For a full local refresh test use Node 22+ and a Python 3.12 virtual environment.
+
+```sh
+python3 -m pip install --only-binary=:all: -r scripts/atlas-requirements.txt
+python3 -B scripts/atlas-model.py --prepare
+python3 -B -m unittest discover -s scripts -p 'test_atlas*.py'
+node scripts/sync-atlas.mjs --dry-run
+```
 
 ### Cloudflare DNS
 
