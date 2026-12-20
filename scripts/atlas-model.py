@@ -55,4 +55,16 @@ if __name__ == '__main__':
         verify(download=True)
     else:
         from atlas_knowledge import build
-        json.dump(build(json.load(sys.stdin), similarity), sys.stdout, allow_nan=False)
+        if '--check' in sys.argv:
+            samples = [
+                dict(id='game', name='agent-chess', topics=['game'], files={}),
+                dict(id='horror', name='Dusk', topics=['horror'], files={}),
+                dict(id='book', name='Agent Architecture', description='A book about AI agents.', files={}),
+                dict(id='music', name='Pulse', html='<title>Music for coding</title>', files={}),
+                dict(id='orbit', name='Orbita', description='Explore the solar system and planetary positions.', files={}),
+            ]
+            result = build(samples, similarity)
+            if list(result['topics'].values()) != [1, 1, 3, 4, 2] or result['edges']:
+                raise ValueError('Unexpected MiniLM classifications or spurious connections')
+        else:
+            json.dump(build(json.load(sys.stdin), similarity), sys.stdout, allow_nan=False)
