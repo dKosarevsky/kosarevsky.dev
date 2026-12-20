@@ -1,10 +1,11 @@
-import { groups, makeAtlas, related } from './atlas-data.js';
+import { groups, makeAtlas, connections } from './atlas-data.js';
 import { drawAtlas } from './atlas-view.js';
 
 export function initAtlas(host, projects, motion) {
   const $ = s => host.querySelector(s);
   const input = $('input'), list = $('.atlas-list'), nav = $('.atlas-nav');
   const nodes = makeAtlas(projects);
+  const related = connections(nodes);
   const roots = nodes.filter(n => !n.parent);
   const topics = groups.map(([name,color],i) => ({
     name, color, group:i, hub:true, children:roots.filter(n => n.group === i),
@@ -17,7 +18,7 @@ export function initAtlas(host, projects, motion) {
   const activity = roots.find(n => n.id === 'activity');
   activity.children = nodes.filter(n => n.parent);
   const count = nodes.filter(n => !n.parent && n.repo).length;
-  const sites = nodes.filter(n => n.links.some(([,url]) => /^https:\/\/[\w-]+\.kosarevsky\.dev/.test(url))).length;
+  const sites = new Set(nodes.flatMap(n => n.links.map(([label]) => label)).filter(label => label.endsWith('.kosarevsky.dev'))).size;
   $('#atlas-stats').textContent = count + ' repositories  /  ' + sites + ' subdomains  /  ' + topics.length + ' topics';
   let branch, selected, matches, paused = false;
   const view = drawAtlas($('canvas'), topics, choose, back, related);

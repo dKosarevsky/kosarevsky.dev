@@ -1,0 +1,84 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { candidate, cloudflare, githubIndex, pages, repoRows, serialize } from './sync-atlas.mjs';
+import { makeAtlas, connections, groups } from '../assets/atlas-data.js';
+import { owners } from '../assets/atlas-index.js';
+import { projects } from '../assets/projects.js';
+
+const repo = (i,name,extra={}) => ({name,owner:{login:owners[i]},fork:false,private:false,visibility:'public',...extra});
+const record = (slug,extra={}) => ({name:slug+'.kosarevsky.dev',type:'CNAME',content:'example.pages.dev',...extra});
+const zone = '1'.repeat(32);
+
+test('GitHub pagination covers all pages and fails closed on truncated searches',async () => {
+  const fake = url => new URL(url).searchParams.get('page') === '1' ? Array(100).fill(1) : [2];
+  assert.equal((await pages('/repos',fake)).length,101);
+  await assert.rejects(pages('/search',()=>({incomplete_results:true,items:[]})),/Incomplete/);
+  await assert.rejects(pages('/search',()=>({incomplete_results:false,items:[],total_count:3})),/Truncated/);
+});
+
+test('only public owner repos, public gists and external activity reach the module',async () => {
+  const data = await githubIndex(['new-game'],url => {
+    const {pathname} = new URL(url);
+    const i = owners.indexOf(pathname.split('/')[2]);
+    if (pathname.endsWith('/repos')) return [
+      repo(i,'new-game',{homepage:'https://new-game.kosarevsky.dev',topics:['game']}),
+      repo(i,'hidden',{private:true}),repo(i,'internal',{visibility:'internal'}),
+      repo((i+1)%owners.length,'wrong-owner'),repo(i,'fork',{fork:true,homepage:'javascript:invalid'}),
+    ];
+    if (pathname.endsWith('/gists')) return [true,false].map(pub => ({
+      owner:{login:owners[0]},public:pub,id:pub?'abcd':'beef',files:{['file"\\.js']:{}},
+    }));
+    return {total_count:2,incomplete_results:false,items:pathname.endsWith('/issues')
+      ? ['org/only-pr','org/both'].map(n => ({repository_url:'https://api.github.com/repos/'+n}))
+      : [{repository:{private:false,full_name:'org/both'}},{repository:{private:true,full_name:'org/hidden'}}]};
+  });
+  const source = serialize(data);
+  assert.doesNotMatch(source,/hidden|internal|wrong-owner|javascript:|beef/);
+  assert.equal(data.repos.length,6);
+  assert.equal(data.snippets.length,1);
+  assert.deepEqual(data.prOnly,['org/only-pr']);
+  assert.deepEqual(data.activity,['org/both','org/only-pr']);
+  const module = await import('data:text/javascript,'+encodeURIComponent(source));
+  const nodes = makeAtlas([],module);
+  assert.equal(new Set(nodes.map(n=>n.id)).size,nodes.length);
+  assert.ok(nodes.filter(n=>n.name==='new-game').every(n => n.group===1));
+  assert.equal(nodes.filter(n=>n.kind==='Fork').length,3);
+  assert.ok(nodes.find(n=>n.repo==='org/only-pr').links[1][1].includes('/pulls?'));
+});
+
+test('service hosts, unrelated zones, unsafe URLs and unpublished DNS records stay out', () => {
+  for (const slug of ['www','_dmarc','mail','smtp','api-test','private','*.x','staging-app','a.b','x@z','../x']) {
+    assert.equal(candidate(record(slug,{proxied:true})),undefined);
+  }
+  for (const extra of [{name:'demo.kosarevsky.dev.example.org'},{type:'TXT'},{type:'MX'},{comment:'atlas:hide'},{content:'internal.example.org'}]) {
+    assert.equal(candidate(record('new-example',extra)),undefined);
+  }
+  const rows = repoRows([repo(0,'game',{homepage:'https://someone:secret@game.kosarevsky.dev/'}),
+    repo(0,'other',{homepage:'https://unreviewed.kosarevsky.dev/'})],0,['game']);
+  assert.doesNotMatch(JSON.stringify(rows), /secret|unreviewed/);
+});
+
+test('Cloudflare pages deduplicate domains and publish only slugs for eligible live sites',async () => {
+  const sites = await cloudflare(zone,url => {
+    const page = Number(new URL(url).searchParams.get('page'));
+    return {success:true,result_info:{page,total_pages:2},result:page===1 ?
+      [record('new-demo'),record('new-demo'),record('not-ready'),record('hidden',{comment:'atlas:hide'})] :
+      [record('new-worker',{type:'Worker'}),record('new-host',{type:'A',content:'192.0.2.1',comment:'atlas:public'})]};
+  },async slug => slug!=='not-ready');
+  assert.deepEqual(sites,['new-demo','new-host','new-worker']);
+  await assert.rejects(cloudflare(zone,()=>({success:false})),/Incomplete/);
+  await assert.rejects(cloudflare(zone,()=>({success:true,result:[],result_info:{page:1,total_pages:0}})),/Incomplete/);
+});
+
+test('new sites join matching repos, missing repos retain curated cards without stale links',() => {
+  const sites = ['orbit','new-agent','new-standalone'];
+  const repos = repoRows([repo(0,'new-agent'),repo(0,'activity'),repo(0,'__proto__')],0,sites);
+  const nodes = makeAtlas(projects,{owners,sites,repos,activity:[],snippets:[],prOnly:[]});
+  assert.equal(new Set(nodes.map(n=>n.id)).size,nodes.length);
+  assert.ok(nodes.every(n=>groups[n.group] && n.links.length));
+  assert.deepEqual(nodes.find(n=>n.id==='anvil').links,[['Project card','#project-anvil']]);
+  assert.ok(nodes.find(n=>n.name==='new-agent').links[0][1].includes('new-agent.kosarevsky.dev'));
+  assert.equal(nodes.filter(n=>n.kind==='Website' && n.name==='new-standalone').length,1);
+  assert.ok(connections(nodes).flat().every(id=>nodes.some(n=>n.id===id)));
+  assert.doesNotMatch(JSON.stringify(nodes), /chess\.kosarevsky\.dev|github\.com\/agent-axiom\/agent-anvil/);
+});

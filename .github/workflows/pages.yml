@@ -5,6 +5,8 @@ on:
     branches: [main]
   pull_request:
   workflow_dispatch:
+  schedule:
+    - cron: '23 2,8,14,20 * * *'
 
 permissions:
   contents: read
@@ -15,26 +17,39 @@ concurrency:
 
 jobs:
   build:
+    timeout-minutes: 15
+    outputs:
+      publish: ${{ steps.sync.outcome == 'success' && steps.sync.outputs.changed != 'false' }}
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
       - uses: actions/setup-node@v4
         with:
           node-version: "22"
           cache: npm
+      - name: Refresh public atlas
+        id: sync
+        if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          CF_ZONE_ID: ${{ secrets.CF_ZONE_ID }}
+          CF_DNS_TOKEN: ${{ secrets.CF_DNS_TOKEN }}
+        run: node scripts/sync-atlas.mjs
       - run: npm ci --ignore-scripts
       - run: npm run check
       - run: npm run build
       - run: npm run check:dist
       - uses: actions/configure-pages@v5
-        if: github.event_name != 'pull_request'
+        if: steps.sync.outcome == 'success' && steps.sync.outputs.changed != 'false'
       - uses: actions/upload-pages-artifact@v3
-        if: github.event_name != 'pull_request'
+        if: steps.sync.outcome == 'success' && steps.sync.outputs.changed != 'false'
         with:
           path: ./dist
 
   deploy:
-    if: github.event_name != 'pull_request'
+    if: needs.build.outputs.publish == 'true'
     needs: build
     runs-on: ubuntu-latest
     permissions:

@@ -1,4 +1,4 @@
-import { owners, repos, activity, snippets } from './atlas-index.js';
+import * as index from './atlas-index.js';
 
 export const groups = [
   ['AI & agents', '#c8ff64'], ['Games', '#ffae78'], ['Research', '#70deff'],
@@ -41,7 +41,7 @@ const notes = {
   streamsplit: ['StreamSplit', '', 'https://www.npmjs.com/package/@agent-axiom/streamsplit'],
 };
 
-export const related = [
+const paths = [
   ['agent-anvil','agent-anvil-action','agent-anvil-leaderboard','agent-anvil-demo-agent','agent-reliability-benchmark'],
   ['agent-arch','agent-patterns-site','herdr','search-arch','agent-anvil'],
   ['aximo','aximo-voice','animo'], ['yu','cha','parallel-worlds','geniza'],
@@ -52,23 +52,39 @@ export const related = [
   ['dbt_duckdb','duckdb','dbt-af','airflow','airflow-s'],
 ];
 
-export function makeAtlas(projects) {
-  const nodes = repos.map(([owner, id, language, fork, homepage]) => {
-    const repo = owners[owner] + '/' + id;
+export function connections(nodes) {
+  const ids = new Set(nodes.map(n => n.id));
+  return paths.filter(([root]) => ids.has(root)).map(path => path.filter(id => ids.has(id))).filter(path => path.length > 1);
+}
+
+export function makeAtlas(projects, { owners, repos, activity, snippets, sites, prOnly } = index) {
+  const hosts = new Set(sites.map(slug => slug + '.kosarevsky.dev'));
+  const published = url => {
+    if (!url) return false;
+    const {hostname} = new URL(url);
+    return !hostname.endsWith('.kosarevsky.dev') || hosts.has(hostname);
+  };
+  const matched = new Set();
+  const nodes = repos.map(([owner, name, language, fork, homepage, auto]) => {
+    const repo = owners[owner] + '/' + name;
+    const id = auto ? 'repo:' + repo : name;
     const code = 'https://github.com/' + repo;
-    const p = projects.find(p => p.source === code || (id === 'blackhole' && p.id === 'teleport') || p.id === id);
-    const [title, copy, address] = notes[id] || [];
+    const p = projects.find(p => p.source === code || (id === 'blackhole' && p.id === 'teleport') || (id === 'zero-corpus' && p.id === id));
+    if (p) matched.add(p);
+    const [title, copy, address] = Object.hasOwn(notes,id) ? notes[id] : [];
     const site = address || (p?.url !== code && p?.url) || homepage;
     const links = [];
-    if (site) links.push([new URL(site).hostname, site]);
+    if (published(site)) links.push([new URL(site).hostname, site]);
     links.push([fork ? 'View fork' : id === 'blackhole' || id === 'agent-patterns-site' ? 'Website source' : 'GitHub', code]);
-    return { id, name: p?.name || title || id, group: fork ? 7 : byTopic.findIndex(t => t.includes(id)),
+    return { id, name: p?.name || title || name, group: fork ? 7 : auto?.group ?? byTopic.findIndex(t => t.includes(id)),
       kind: fork ? 'Fork' : 'Repository', repo, language, links, copy: p?.description || copy, preview: p?.preview };
   });
-  for (const p of projects.filter(p => ['herdr','fortran','orbit','auric'].includes(p.id))) {
-    nodes.push({ id:p.id, name:p.name, group: {herdr:0,fortran:0,orbit:2,auric:1}[p.id],
-      kind:p.url ? 'Website' : 'Private project', copy:p.description, preview:p.preview,
-      links:p.url ? [[new URL(p.url).hostname,p.url]] : [['Project card','#project-fortran']] });
+  for (const p of projects) {
+    if (matched.has(p)) continue;
+    const url = p.url !== p.source && published(p.url) ? p.url : null;
+    nodes.push({ id:p.id, name:p.name, group: {ai:0,games:1,research:2,tools:5}[p.category],
+      kind:url ? 'Website' : p.privateSource ? 'Private project' : 'Project', copy:p.description, preview:p.preview,
+      links:url ? [[new URL(url).hostname,url]] : [['Project card','#project-'+p.id]] });
   }
   for (const [id, group, name, copy] of [
     ['absolutkus',1,'Absolutkus!','Catch the toys and save New Year’s Eve without waking the owner.'],
@@ -77,7 +93,17 @@ export function makeAtlas(projects) {
     ['geniza',2,'Cairo Geniza','Examine five manuscript fragments and test a proposed join between two letters.'],
     ['search-arch',0,'Search Agent','Explore the architecture of a search agent.'],
     ['legato',4,'Legato','Practice violin and vocal exercises. Check your pitch and rhythm.'],
-  ]) nodes.push({id,group,name,copy,kind:'Website',links:[[id+'.kosarevsky.dev','https://'+id+'.kosarevsky.dev/']]});
+  ]) {
+    if (sites.includes(id)) nodes.push({id,group,name,copy,kind:'Website',links:[[id+'.kosarevsky.dev','https://'+id+'.kosarevsky.dev/']]});
+  }
+  for (const slug of sites) {
+    const host = slug + '.kosarevsky.dev';
+    if (nodes.some(n => n.links.some(([label]) => label === host))) continue;
+    const link = [host, 'https://' + host + '/'];
+    const matching = nodes.filter(n => n.kind === 'Repository' && n.repo.split('/')[1].toLowerCase() === slug);
+    if (matching.length === 1) matching[0].links.unshift(link);
+    else nodes.push({id:'site:'+slug,group:5,name:slug,kind:'Website',links:[link]});
+  }
   nodes.push({id:'anima-dao',group:4,name:'Anima Dao',kind:'Music',copy:'Music I compose with AI for coding and quiet moments.',
     links:[['Spotify','https://open.spotify.com/artist/4YO7ubezcs9vHJLGZD9omg'],['YouTube Music','https://music.youtube.com/channel/UC1dlgl7NCDtOh9qnW3jdHfA']]});
   for (const [id,name] of snippets) nodes.push({id,name,kind:'Gist',group:7,links:[['GitHub Gist','https://gist.github.com/dKosarevsky/'+id]]});
@@ -86,6 +112,6 @@ export function makeAtlas(projects) {
   for (const repo of activity) nodes.push({id:repo, repo, group:7, name:repo.split('/')[1], kind:'External activity',
     parent:'activity',copy:'My public GitHub activity in an external repository. Commit history can also appear in forks.',
     links:[['Repository','https://github.com/'+repo], ['Activity','https://github.com/'+repo+(
-      ['CoolStartup/StartupIdeas','google/jpegli','ternaus/imread_benchmark'].includes(repo) ? '/pulls?q=is%3Apr+author%3AdKosarevsky' : '/commits?author=dKosarevsky')]]});
+      prOnly.includes(repo) ? '/pulls?q=is%3Apr+author%3AdKosarevsky' : '/commits?author=dKosarevsky')]]});
   return nodes;
 }
