@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { candidate, cloudflare, githubIndex, githubReader, pages, repoRows, serialize } from './sync-atlas.mjs';
-import { makeAtlas, connections, groups, route, explain } from '../assets/atlas-data.js';
+import { makeAtlas, connections, groups, route, explain, snapshot } from '../assets/atlas-data.js';
 import { owners } from '../assets/atlas-index.js';
 import { projects } from '../assets/projects.js';
 
@@ -21,7 +21,7 @@ test('only public owner repos, public gists and external activity reach the modu
     const {pathname} = new URL(url);
     const i = owners.indexOf(pathname.split('/')[2]);
     if (pathname.endsWith('/repos')) return [
-      repo(i,'new-game',{homepage:'https://new-game.kosarevsky.dev',topics:['game']}),
+      repo(i,'new-game',{created_at:'2022-05-19',pushed_at:'2025-03-12',homepage:'https://new-game.kosarevsky.dev',topics:['game']}),
       repo(i,'hidden',{private:true}),repo(i,'internal',{visibility:'internal'}),
       repo((i+1)%owners.length,'wrong-owner'),repo(i,'fork',{fork:true,homepage:'javascript:invalid'}),
     ];
@@ -36,6 +36,7 @@ test('only public owner repos, public gists and external activity reach the modu
   assert.doesNotMatch(source,/hidden|internal|wrong-owner|javascript:|beef/);
   assert.equal(data.repos.length,6);
   assert.equal(data.snippets.length,1);
+  assert.deepEqual(data.dates[1],['2022-05','2025-03']);
   assert.deepEqual(data.prOnly,['org/only-pr']);
   assert.deepEqual(data.activity,['org/both','org/only-pr']);
   const module = await import('data:text/javascript,'+encodeURIComponent(source));
@@ -103,11 +104,32 @@ test('semantic sections apply to new websites and owner-qualified repositories o
 test('paths use real edges in either direction and explain direction from the selected node', () => {
   const nodes=['a','b','c','d','agent-anvil','agent-arch'].map(id=>({id}));
   const edges=connections(nodes,{edges:[['a','b','ref',96],['b','c','similar',70],['a','d','stack',75,'numpy'],
-    ['c','d','uses',100],['c','missing','uses',100],['agent-arch','agent-anvil','ref',96]]});
+    ['c','d','depends',100],['c','missing','uses',100],['agent-arch','agent-anvil','ref',96]]});
   assert.equal(edges.length,5);
   assert.equal(route(edges,'a','c').length,3);
   assert.deepEqual(route(edges,'c','a').slice(0,1),['c']);
   assert.deepEqual(route(edges,'c','agent-arch'),[]);
-  assert.equal(explain(edges[0],'d'),'Depends on this project');
-  assert.equal(explain(edges[0],'c'),'Declares this dependency');
+  assert.equal(explain(edges[0],'d'),'Required by');
+  assert.equal(explain(edges[0],'c'),'Depends on');
+});
+
+import { sourceFiles } from './atlas-sources.mjs';
+test('workflow discovery is bounded and cannot follow arbitrary paths',()=>{
+  const files=sourceFiles(['README.md','action.yml','private.txt','.github/workflows/../../bad.yml',
+    ...Array.from({length:20},(_,i)=>'.github/workflows/ci-'+i+'.yaml')]);
+  assert.equal(files.length,14);
+  assert.ok(files.every(p=>!p.includes('..') && !p.includes('private')));
+});
+
+test('shared concepts are traversable but families and future projects cannot shortcut a path',()=>{
+  const nodes=['a','b','c','d'].map((id,i)=>({id,group:0,dates:i===3?[]:['202'+i+'-01']}));
+  const data={edges:[['a','c','ref',96]],concepts:{Voice:['a','b']},systems:{Studio:['a','c','d']}};
+  const past=snapshot(nodes,'2021-01',data);
+  assert.deepEqual(route(past.edges,'a','b'),['a','Concept:Voice','b']);
+  assert.equal(past.systems.length,0);
+  assert.deepEqual(route(past.edges,'a','c'),[]);
+  assert.equal(past.byId.has('d'),false);
+  const present=snapshot(nodes,null,data);
+  assert.equal(present.systems[0].children.length,3);
+  assert.deepEqual(route(present.edges,'a','d'),[]);
 });

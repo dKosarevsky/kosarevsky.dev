@@ -76,17 +76,24 @@ The public GitHub inputs are owner repositories of dKosarevsky, agent-axiom and 
 
 ### Semantic graph
 
-The runner reads public repository descriptions, topics, root README.md and manifests (package.json, pyproject.toml, Cargo.toml) and the headings, description and introductory text of approved project sites. Each document is capped at 64 KiB. The public text fetcher uses no credentials. The runner never installs project dependencies or executes code from those sources.
+The runner reads descriptions, public GitHub topics, root README.md, package.json, pyproject.toml, Cargo.toml, action.yml or action.yaml and up to 12 workflow files per public repository. With the built-in GitHub token it discovers workflow paths through the Git tree API. Anonymous local refreshes check root files only. It also reads headings and introductory text from approved project sites. Each document is capped at 64 KiB. Raw text requests use no credentials. The runner never installs project dependencies or executes code from those sources.
 
-Quantized [MiniLM](https://huggingface.co/Xenova/all-MiniLM-L6-v2) runs on CPU via ONNX Runtime after checksum verification. The model and tokenizer stay on the runner. Each new repository or independent site gets a topic based on its text, domain terms and similarity to the seven topic descriptions and reviewed examples. English prose provides the strongest signal. Russian keywords supplement it. Uncertain matches land in Open source. Existing editorial labels remain authoritative. Forks, gists and other people's repositories stay separate.
+Quantized [multilingual E5 small](https://huggingface.co/Xenova/multilingual-e5-small) runs on CPU via ONNX Runtime after checksum verification. The runner retains the tokenizer and weights. No inference service is called. Text keeps its original script. Each new repository or independent site gets a topic from domain terms, the seven topic descriptions and reviewed examples. Uncertain matches land in Open source. Existing editorial labels remain authoritative. Forks, gists and external activity stay separate.
 
-The build prioritizes declared package matches and explicit README links. Shared packages and similar descriptions suggest weaker connections. Degree limits reduce clutter. Existing handpicked pairs fill in gaps. A dashed edge denotes a shared dependency or inferred similarity. Scores control drawing weight and ranking and are not probabilities. Only topic IDs and compact link records go into the public semantic index.
+Direct links carry direction and a GitHub file and line number. They include required and optional dependencies, workflow use, explicit references, implementations, inspiration, components and complementary tools. Each pair keeps its strongest evidence. Links point to HEAD, so line numbers can move between refreshes. Shared packages must be uncommon and supported by topic or semantic evidence. Broad frontend and development dependencies are excluded. Similarity uses rescaled E5 cosine scores. The scores rank links and do not express probability. Only inferred links have a degree limit of three per endpoint. Reviewed exclusions suppress weak suggestions while allowing new explicit evidence. Editorial links fill gaps.
+
+Topics open the full inventory. Ecosystems collapse related projects into groups, including new groups around tools with at least two consumers. Concepts connect projects through shared ideas, using reviewed examples, multilingual terms and recurring GitHub topics. Paths can traverse concepts in either direction. Topic and ecosystem membership create no shortcuts. The header counts unique project pairs separately from concept memberships.
+
+Replay my journey steps through creation and latest push months for public GitHub repositories (including forks) and creation and update months for public gists. It starts on demand, takes about 40 seconds and pauses offscreen. The slider works with motion disabled. Each frame restricts today's graph to projects already created by that month. It cannot reconstruct past versions of individual links, earlier pushes or historic visibility. Undated items and external activity appear at Present.
+
+The browser gets a static index and lazy Canvas 2D code. The distribution check caps their combined compressed size at 20 KiB. No embeddings, raw documents or model files ship to visitors.
 
 For a full local refresh test use Node 22+ and a Python 3.12 virtual environment.
 
 ```sh
 python3 -m pip install --only-binary=:all: -r scripts/atlas-requirements.txt
 python3 -B scripts/atlas-model.py --prepare
+python3 -B scripts/atlas-model.py --check
 python3 -B -m unittest discover -s scripts -p 'test_atlas*.py'
 node scripts/sync-atlas.mjs --dry-run
 ```

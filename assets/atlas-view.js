@@ -62,12 +62,21 @@ export function drawAtlas(canvas,topics,choose,back,relations,explain) {
   }
   function connection(a,b,arc,lit,i) {
     const [from,,kind,weight]=arc;
-    const weak=kind==='similar' || kind==='stack';
-    ctx.setLineDash(kind==='similar' ? [3,5] : kind==='stack' ? [9,4] : []);
+    const weak=['similar','stack','concept','domain'].includes(kind);
+    ctx.setLineDash(kind==='concept' ? [2,5] : weak ? [7,5] : []);
     ctx.lineWidth=(lit?1.3:.5)+weight/100;
-    const [u,v]=path || a.node.id===from ? [a,b] : [b,a];
+    const [u,v]=a.node.id===from ? [a,b] : [b,a];
     edge(u,v,path?.length ? '#c8ff64' : u.node.color,weak?.12:.21,lit,i);
     ctx.setLineDash([]);
+    if (lit && !weak && kind!=='complements') {
+      const angle=Math.atan2(v.y-u.y,v.x-u.x)+.4;
+      ctx.save();
+      ctx.translate(v.x,v.y);
+      ctx.rotate(angle);
+      ctx.fillStyle=path?'#c8ff64':u.node.color;
+      ctx.beginPath(); ctx.moveTo(-13,0); ctx.lineTo(-20,-3); ctx.lineTo(-20,3); ctx.fill();
+      ctx.restore();
+    }
     ctx.lineWidth=1;
   }
   const stars = Array.from({length:540},(_,i)=>[noise(i),noise(i+300),noise(i+1700)]);
@@ -113,7 +122,7 @@ export function drawAtlas(canvas,topics,choose,back,relations,explain) {
   }
   function layout() {
     const wide = w>520;
-    const overview = items === topics;
+    const overview = !picked && items === topics;
     const center = {x:w*.5+panX,y:h*.49+panY};
     const rx = Math.max(65,w*(wide?.348:.335)), ry=h*(wide?.324:.318);
     const spread = Math.min(rx*.29,ry*.43);
@@ -122,15 +131,25 @@ export function drawAtlas(canvas,topics,choose,back,relations,explain) {
     const origin = {...center,node:focus,origin:true};
     const nodes = picked ? peers : items;
     nodes.forEach((n,i)=>{
-      const a = angle+(path ? -Math.PI*.75+i*tau/nodes.length : overview ? (i+.5)/topics.length*tau-Math.PI/2 : i*2.39996);
+      const compact = overview && n.kind;
+      const slot = n.kind ? (i+.5)/topics.length : (n.group+.5)/8;
+      const a = angle+(path ? -Math.PI*.75+i*tau/nodes.length : overview ? slot*tau-Math.PI/2 : i*2.39996);
       const r = overview || path ? 1 : .37+.77*Math.sqrt((i+.5)/nodes.length);
       const depth = Math.sin(a)*.26 + (noise(i+30)-.5)*.26;
       const s = scale * r * (1+depth*tilt*.45);
       const p = {node:n,x:center.x+Math.cos(a)*rx*s,y:center.y+Math.sin(a)*ry*s*(1-.27*Math.abs(tilt))+depth*tilt*ry*.5,
         parent:origin,depth,major:overview,peer:!!path || peers.includes(n)};
       points.push(p);
-      if (overview) n.children.forEach((child,j)=>{
-        const t=j*2.39996+i+angle*.8;
+      if (compact && nodes.length>8) {
+        // Two banks leave the central lens clear on a narrow canvas.
+        const rows = Math.ceil(nodes.length/2);
+        const y = (Math.floor(i/2)+.5)/rows-.5;
+        p.dense = !wide || h/rows<57;
+        p.x=center.x+(i%2?1:-1)*(p.dense?.275:.24-.3*y*y)*w*scale;
+        p.y=center.y+(p.dense ? y*(h-102)-11 : y*h*.78)*scale;
+      }
+      if (overview && !compact) n.children.forEach((child,j)=>{
+        const t=j*2.39996+n.group+angle*.8;
         const radius=(.35+.83*Math.sqrt((j+.2)/n.children.length))*spread*scale;
         points.push({node:child,parent:p,x:p.x+Math.cos(t)*radius*1.16,y:p.y+Math.sin(t)*radius*.86,
           depth:depth+Math.sin(t)*.2});
@@ -154,7 +173,7 @@ export function drawAtlas(canvas,topics,choose,back,relations,explain) {
     } else scale=goal;
     const progress=moving ? 1-(1-clamp((now-start)/520,0,1))**3 : 1;
     ctx.fillStyle='#070b0c'; ctx.fillRect(0,0,w,h);
-    const overview=items===topics;
+    const overview=!picked && items===topics;
     const cx=w*.5+panX,cy=h*.49+panY;
     for (const [u,v,z] of stars) {
       const x=((u+1+angle*.015*z)%1+1)%1*w, y=v*h+tilt*10*z;
@@ -175,10 +194,11 @@ export function drawAtlas(canvas,topics,choose,back,relations,explain) {
     const hot=points.find(p=>p.node===hover);
     hits=[];
     for (const [i,p] of points.entries()) {
-      const drift = p.major ? 2 : 3;
-      p.x=cx+(p.x-cx)*progress+drift*Math.sin(time*.32+i);
-      p.y=cy+(p.y-cy)*progress+drift*Math.cos(time*.39+i);
-      const lit=p.major || p===hot || p.parent===hot || p.peer;
+      const drift = p.dense ? 0 : p.major ? 2 : 3;
+      const grow=overview && !p.node.fresh ? 1 : progress;
+      p.x=cx+(p.x-cx)*grow+drift*Math.sin(time*.32+i);
+      p.y=cy+(p.y-cy)*grow+drift*Math.cos(time*.39+i);
+      const lit=p.major || p===hot || p.parent===hot || p.peer || p.node.fresh;
       const faded=hot && !lit && p.parent!==hot.parent;
       ctx.globalAlpha=faded?.28:1;
       if (picked) connection(origin,p,between(picked,p.node), !hot || hot===p, i);
@@ -214,8 +234,8 @@ export function drawAtlas(canvas,topics,choose,back,relations,explain) {
       if (x<0 || x>w || y<0 || y>h) return;
       const mobile=w<540;
       ctx.font=(primary?'600 ':'')+(mobile?11:13)+'px Helvetica Neue, Arial, sans-serif';
-      const width=Math.min(w-8,ctx.measureText(text).width+16);
-      const left=clamp(x-width/2,4,w-width-4),top=clamp(y+(primary?13:9),4,h-26);
+      const width=Math.min(p.dense ? w*.44 : w-8,ctx.measureText(text).width+16);
+      const left=clamp(x-width/2,4,w-width-4),top=clamp(y+(p.dense?-11:primary?13:9),4,h-26);
       if (!primary && labels.some(([l,t,r,b])=>left<r && left+width>l && top<b && top+23>t)) return;
       labels.push([left-2,top-1,left+width+2,top+24]);
       ctx.fillStyle='#070b0ced';
@@ -226,10 +246,22 @@ export function drawAtlas(canvas,topics,choose,back,relations,explain) {
     }
     for (const p of points) {
       const {x,y,node,depth}=p;
-      const lit=p===hot || p.major || p.peer;
+      const lit=p===hot || p.major || p.peer || node.fresh;
       const radius=(p.major?6.6:overview?(node.preview?3.6:2.35):4.5)*(1+depth*.45)*Math.sqrt(scale);
       ctx.globalAlpha=hot && p!==hot && !p.major && p.parent!==hot && !p.peer ? .4 : 1;
-      dot(x,y,radius,node.color,lit);
+      if (node.fresh) {
+        ctx.globalAlpha=.9;
+        ring(x,y,9+progress*18,node.color+'55');
+        ctx.drawImage(glow(node.color),x-42,y-42,84,84);
+      }
+      if (p.major && node.kind && !p.dense) {
+        const count = node.children.length;
+        for (let j=0;j<count;j++) {
+          const t=j*tau/count+time*.12+angle;
+          dot(x+21*Math.cos(t),y+13*Math.sin(t),1.7,node.children[j].color,false);
+        }
+      }
+      dot(x,y,node.fresh?radius+2:radius,node.color,lit);
       if (lit) {
         ring(x,y,radius+5,node.color+'a0');
         ring(x,y,radius+8+(time*7%12),node.color+'38');
@@ -239,6 +271,7 @@ export function drawAtlas(canvas,topics,choose,back,relations,explain) {
     if (origin.node) label(origin,origin.node.name,true);
     for (const p of points) if (p.major && p!==hot) label(p,p.node.name,true);
     if (!overview) for (const p of points) if (p!==hot && p.x>5 && p.x<w-5 && p.y>10 && p.y<h-50) label(p,path?(points.indexOf(p)+1)+' · '+p.node.name:p.node.name);
+    if (overview && !hot) for (const p of points) if (p.node.fresh) label(p,p.node.name);
     if (hot) label(hot,path ? (points.indexOf(hot)+1)+' · '+hot.node.name : hot.node.name,true);
     if (picked) {
       const arc=hot && between(picked,hot.node);
@@ -290,7 +323,8 @@ export function drawAtlas(canvas,topics,choose,back,relations,explain) {
   function zoom(factor) {
     goal=clamp(goal*factor,.75,2.6);
     pan(panX,panY);
-    hint.textContent=path ? 'Shortest path · '+(path.length-1)+(path.length===2?' link':' links') : goal>1 ? 'Drag to pan · Select to explore' : 'Drag to orbit · Select to explore';
+    hint.textContent=path ? 'Shortest path · '+(path.length-1)+(path.length===2?' link':' links') : goal>1 ? 'Drag to pan · Select to explore' :
+      items===topics && items[0]?.kind ? 'Select a group to see its projects' : 'Drag to orbit · Select to explore';
     request();
   }
   canvas.onpointerdown=e=>{
