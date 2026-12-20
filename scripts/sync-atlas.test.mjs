@@ -271,3 +271,48 @@ test('the verified book mirror shares a star only while its domain is public',()
   assert.deepEqual(urls,['https://agent-patterns.kosarevsky.dev/','https://agent-axiom.github.io/agent-patterns-site/','https://github.com/agent-axiom/agent-patterns-site']);
   assert.doesNotMatch(JSON.stringify(book([])),/agent-patterns\.kosarevsky\.dev/);
 });
+
+import { alternative, validWalk } from '../assets/atlas-explore.js';
+import { knowledge } from '../assets/atlas-index.js';
+import { delivery } from './atlas-delivery.mjs';
+
+test('ranked paths and all portal alternatives are invariant to member order in every month',()=>{
+  const nodes=makeAtlas(projects);
+  const reversed={...knowledge,concepts:Object.fromEntries(Object.entries(knowledge.concepts)
+    .map(([label,ids])=>[label,ids.slice().reverse()])),evidence:knowledge.evidence.map(s=>[...s].reverse().join(''))};
+  const months=new Set(nodes.flatMap(({dates:[a,b,c={}]=[]})=>[a,b,...Object.keys(c)]).filter(Boolean));
+  for (const month of [...months,null]) {
+    const paths=k=>{
+      const graph=galaxies(snapshot(nodes,month,k),month);
+      return graph.sky.flatMap(a=>a.portals.map(([b,options,strength])=>{
+        for (const {path} of options) {
+          assert(validWalk(graph.edges,path));
+          assert(a.children.some(n=>n.id===path[0]) && b.children.some(n=>n.id===path.at(-1)));
+        }
+        return [a.id,b.id,options,strength];
+      }));
+    };
+    assert.deepEqual(paths(knowledge),paths(reversed));
+  }
+});
+
+test('route validation rejects absent or repeated steps and alternatives follow actual edges',()=>{
+  const edges=[['a','b','uses',95],['b','c','uses',95],['a','c','similar',65]];
+  assert.deepEqual(alternative(edges,['a','c']),['a','b','c']);
+  for (const path of [['a','x'],['a','b','a'],['a'],[]]) assert(!validWalk(edges,path));
+  assert(validWalk(edges,['c','b','a']));
+});
+
+test('source detail is deferred, ordered by technology membership and revision bound',()=>{
+  const pack=sha=>delivery(serialize({knowledge:{...knowledge,revisions:{a:sha}}}));
+  const {index,evidence}=pack('a'.repeat(40));
+  const [digest,details]=JSON.parse(evidence);
+  assert(!index.includes('a'.repeat(40)));
+  assert(index.includes(digest));
+  for (const [name,rows] of Object.entries(knowledge.tech)) {
+    for (const [i,[,signal,file,line]] of rows.entries()) {
+      assert.deepEqual(details.tech[name][i],file?[signal,file,line??null]:[signal]);
+    }
+  }
+  assert.notEqual(index,pack('b'.repeat(40)).index);
+});

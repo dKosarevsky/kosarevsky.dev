@@ -3,6 +3,7 @@ import { createHash } from "node:crypto";
 import { fileURLToPath } from "node:url";
 import path from "node:path";
 import { build, transform } from "esbuild";
+import { delivery } from './atlas-delivery.mjs';
 import { destinations } from '../assets/multiverse.js';
 
 const root = fileURLToPath(new URL("../", import.meta.url));
@@ -26,6 +27,13 @@ for (const entry of entries) {
 }
 // Only hashed phases enter the hero, never the project index or classifier.
 const source = await readFile(path.join(output,'assets/atlas-index.js'),'utf8');
+const {index,evidence}=delivery(source);
+await writeFile(path.join(output,'assets/atlas-index.js'),index);
+await writeFile(path.join(output,'assets/evidence.json'),evidence);
+for (const name of ['app.js','multiverse.js','projects.js']) {
+  const file=path.join(output,'assets',name);
+  await writeFile(file,(await transform(await readFile(file,'utf8'),{loader:'js',minify:true,target:'es2022'})).code);
+}
 const {systems,edges}=JSON.parse(/^export const knowledge = (.*);$/m.exec(source)[1]);
 const phase=id=>createHash('sha256').update(id).digest().readUInt16BE()/65536;
 const skies = destinations.map(([name])=>{
@@ -49,7 +57,7 @@ await build({
   legalComments: "linked",
   logLevel: "info",
 });
-// Keep the scheduled comparison index byte-identical. Only compress executable modules.
+// The scheduled check compares the same compact index returned by delivery().
 await build({
   entryPoints:['atlas.js','atlas-panel.js','atlas-explore.js'].map(file=>path.join(root,'assets',file)),
   outdir:path.join(output,'assets'),
@@ -69,6 +77,7 @@ const versionedReferences = {
   "assets/app.js": ["./projects.js", "./multiverse.js", "./atlas.js"],
   "assets/atlas.js": ["./atlas-index.js", "./atlas-panel.js"],
   "assets/atlas-panel.js": ["./atlas-explore.js"],
+  "assets/atlas-explore.js": ["./evidence.json"],
   "assets/multiverse.js": ["./multiverse-scene.js"],
 };
 for (const [file, references] of Object.entries(versionedReferences)) {

@@ -1,6 +1,6 @@
 """Infer topics and explainable, bounded links from public project evidence."""
 from collections import Counter
-from atlas_signals import infer, discover, layout, hierarchy
+from atlas_signals import BOOK, infer, discover, layout, hierarchy
 from atlas_imports import import_index
 from atlas_discovery import technologies, phrases, families, formats
 from html.parser import HTMLParser
@@ -93,7 +93,7 @@ def classify(fields, scores):
             weight += .28
         if i == 1 and re.search(r'\b(game|gaming|puzzle|platformer|horror|chess|battleship)\b',title+' '+intro):
             weight += .22
-        if i == 3 and re.search(r'\b(book|textbook|книга|учебник)\b',intro[:150]):
+        if i == 3 and BOOK.search(intro[:150]):
             weight += 1.1
         if i == 0 and not rule.search(title+' '+intro) and set(rule.findall(body)) <= {'agent','agents'}:
             weight -= .15
@@ -147,6 +147,21 @@ def packages(files):
     return result
 
 
+def public_lines(text):
+    # Preserve line numbers while excluding placeholders and example payloads.
+    fence = ''
+    for line in text.splitlines():
+        stripped=line.lstrip()
+        if stripped.startswith(('~~~',chr(96)*3)):
+            if not fence or stripped.startswith(fence):
+                fence='' if fence else stripped[:3]
+            yield ''
+        elif fence or re.search(r'(?:/runs/123456789\b|<[^>]*placeholder[^>]*>|^\s*(?:example|template|placeholder)\s*:)',line,re.I):
+            yield ''
+        else:
+            yield line
+
+
 def build(docs, similarity):
     fields = [evidence(d) for d in docs]
     texts = [re.sub(r'\b(?:axiom|labs?|bmstu|github|badges?|license)\b', '', '. '.join(f)) for f in fields]
@@ -182,6 +197,8 @@ def build(docs, similarity):
     discover_topics(concepts,docs)
     tagged=sorted(set(concepts)-defined)
     signals = {d['id']:{c for c,ids in concepts.items() if d['id'] in ids} for d in docs}
+    docs=[{**d,'files':{p:'\n'.join(public_lines(s)) if p.endswith('.md') else s
+                       for p,s in d['files'].items()}} for d in docs]
     # Pre-filter candidate pairs before scanning individual reference lines.
     sources = [' '.join(t.lower() for f,t in d['files'].items()
                         if f.endswith(('.md','.yml','.yaml'))) for d in docs]
@@ -205,7 +222,9 @@ def build(docs, similarity):
                     continue
                 hit = re.search(pattern,text,re.I)
                 if hit:
-                    yield [doc['id'],docs[dst]['id'],'ref',95,file,text.count('\n',0,hit.start())+1]
+                    prefix=text[max(0,hit.start()-140):hit.start()]
+                    kind='inspired' if re.search(r'inspired by\s+(?:the\s+)?\[?[^\n.!?]{0,80}$',prefix,re.I) else 'ref'
+                    yield [doc['id'],docs[dst]['id'],kind,95,file,text.count('\n',0,hit.start())+1]
 
     for i, a in enumerate(docs):
         for j in range(i):
@@ -282,12 +301,39 @@ def build(docs, similarity):
         origins[label].update(dict.fromkeys(ids,'e'))
     families(concepts, systems, explicit+selected)
     positions=layout(concepts,systems,explicit+selected)
+    # A thematic collection with identical members is already navigable as a concept.
+    # Store its name only, and restore the view from that concept in the client.
+    collections=[name.removesuffix(' collection') for name,ids in systems.items()
+                 if name.endswith(' collection') and set(ids)==set(concepts.get(name.removesuffix(' collection'),[]))]
+    for name in collections:
+        del systems[name+' collection']
+    # Prefer an established topic over a near-identical inferred subcollection.
+    for name,ids in list(systems.items()):
+        if not name.endswith(' collection'):
+            continue
+        subset=set(ids)
+        parent=set(concepts.get(name.removesuffix(' collection'),[]))
+        for label in collections:
+            group=set(concepts[label])
+            overlap=len(subset & group)
+            if (subset<group or overlap/len(subset | group)>=.75 or
+                    (overlap>=2 and subset<=parent and group<parent)):
+                del systems[name]
+                break
+    import networkx as nx
+    network=nx.Graph()
+    for a,b,*_ in explicit+selected:
+        network.add_edge(a,b)
+    for label,ids in concepts.items():
+        network.add_edges_from((('idea',label),i) for i in ids)
+    cuts=sorted(v[1] for v in nx.articulation_points(network) if isinstance(v,tuple))
+    revisions={d['id']:d['sha'] for d in docs if re.fullmatch('[0-9a-f]{40}',d.get('sha',''))}
     provenance=[''.join(origins[label].get(key,'a') for key in ids) for label,ids in concepts.items()]
     # A singleton suggestion would disappear without the curated members.
     supported=sum(len(row.replace('a','')) for row in provenance if len(row.replace('a',''))>=2)
     audit=[sum(a==b for a,b in checks),len(checks),supported,sum(map(len,provenance))]
     return {'topics':topics,'edges':explicit+selected,'proofs':proofs,'stubs':stubs,
-            'tech':tech,'auto':auto,'formats':formats(docs,fields,topics),
+            'tech':tech,'auto':auto,'collections':collections,'cuts':cuts,'revisions':revisions,'formats':formats(docs,fields,topics),
             'concepts':concepts,'systems':systems,'evidence':provenance,'audit':audit,
             'sections':hierarchy(concepts),'positions':positions}
 
@@ -361,7 +407,11 @@ def reference(src, target, manifest, deps, names, source):
     file = 'README.md'
     if file not in src['files']:
         return
-    for phrase, kind in [('evolved from|grew out of|successor to','evolved'), ('extends|extension of','extends'),
+    for phrase, kind in [(r'\b(?:evaluates?|benchmarks?|measures the performance of)\b','evaluates'),
+                         (r'\b(?:demonstrates?|working example of)\b','demonstrates'),
+                         (r'\bcompetes? (?:against|with)\b','competes'),
+                         (r'\bshares (?:a |the )?domain with\b','shares-domain'),
+                         ('evolved from|grew out of|successor to','evolved'), ('extends|extension of','extends'),
                          ('documented in|documentation in','documented'), ('inspired by|вдохновлён','inspired'),('implements?','implements'),
                          (r'\bteaches\b|tutorial for','teaches'),(r'\bexplores\b|case study of','explores'),
                          ('part of','part'), (r'\buvx|install|dependency|dependencies|^run |using ','uses')]:
@@ -409,7 +459,7 @@ CONCEPTS = {
     'Data validation': ('aqualisys',r'data validation|data quality'),
     'Text processing': ('clipy algo',r'text processing|word count'),
     'Programming exercises': ('algo geekbrains jun hw_golang trix web-dev',r'programming exercises|домашние задания курса'),
-    'Agent collaboration': ('agents-forum agent-alibi herdr',r'multi agent collaboration|agent collaboration'),
+    'Agent collaboration': ('agents-forum',r'multi agent collaboration|agent collaboration'),
     'Service deployment': ('airflow-s music-fest web-dev',r'deploy with docker compose'),
     'Network programming': ('networks smtp_client highload_server',r'network programming|сетев\w+ программирован'),
     'Data collection': ('parsers video_downloader',r'web scraping|web crawler'),

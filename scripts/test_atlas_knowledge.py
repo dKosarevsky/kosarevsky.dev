@@ -234,3 +234,39 @@ const ignored = "import foo from 'bar'";""", [('npm:@org/tool',1),('npm:lib',2)]
             a,b=doc('x'),doc('y',repo='org/new')
             a['files']['README.md']=verb+' https://github.com/org/new'
             self.assertEqual(build([a,b],matrix)['edges'][0][2],verb)
+
+    def test_medium_regressions(self):
+        examples = [doc('court', description='Book a court and pay for a tennis lesson online.'),
+                    doc('author', description='An arcade game about writing a book.'),
+                    doc('world', description='A browser game about training AI agents to build bridges.')]
+        k=build(examples,matrix)
+        self.assertEqual(k['topics'],{'court':5,'author':1,'world':1})
+        self.assertNotIn('Book',k['formats'].values())
+
+    def test_template_filter_and_precise_relations(self):
+        a,b=doc('demo',sha='1'*40),doc('engine',repo='org/engine')
+        url='https://github.com/org/engine'
+        a['files']['README.md']='~~~json\n{"url":"'+url+'/actions/runs/123456789"}\n~~~\n'
+        self.assertFalse(build([a,b],matrix)['edges'])
+        for verb,kind in [('evaluates','evaluates'),('demonstrates','demonstrates'),
+                          ('competes with','competes'),('shares a domain with','shares-domain')]:
+            a['files']['README.md']='~~~\n'+url+'\n~~~\n'+verb+' '+url
+            k=build([a,b],matrix)
+            self.assertEqual(k['edges'][0][2:], [kind,97,'README.md',4])
+            self.assertEqual(k['revisions'],{'demo':'1'*40})
+        a['files']={'docs/case/README.md':'Inspired by the\n[original]('+url+')'}
+        self.assertEqual(build([a,b],matrix)['edges'][0][2],'inspired')
+
+    def test_document_and_module_discovery(self):
+        from atlas_discovery import phrases
+        docs=[doc('one'),doc('two')]
+        docs[0]['files']['docs/overview.md']='## Coral mapping'
+        docs[1]['files']['src/coral_mapping.py']=''
+        self.assertEqual(phrases(docs,[evidence(d) for d in docs],{},lambda t:[[.9]*len(t)]*len(t)),
+                         {'Coral mapping':['one','two']})
+
+    def test_agent_participation_and_graph_cuts(self):
+        k=build([doc('alpha',description='Play in agent mode.'),
+                 doc('beta',description='An agents forum with collaborative projects.')],matrix)
+        self.assertIn('Agent environments',k['cuts'])
+        self.assertNotIn('Agent collaboration',k['concepts'])

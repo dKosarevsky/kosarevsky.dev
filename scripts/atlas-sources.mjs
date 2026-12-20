@@ -88,12 +88,14 @@ export async function collect(data, metadata, read = readPublic, inventory) {
   for (const doc of docs) {
     if (doc.repo) {
       tasks.push(async () => {
-        const paths = inventory && await inventory(doc.repo);
+        const info = inventory && await inventory(doc.repo);
+        const paths=Array.isArray(info)?info:info?.paths;
+        if (info?.sha) doc.sha=info.sha;
         const files = paths ? sourceFiles(paths) : manifests;
         if (paths) doc.paths=paths.filter(p=>!p.includes('/') && p.length<=40).slice(0,120);
 
         for (const file of files) {
-          const base = 'https://raw.githubusercontent.com/'+doc.repo+'/HEAD/';
+          const base = 'https://raw.githubusercontent.com/'+doc.repo+'/'+(doc.sha||'HEAD')+'/';
           const text = await read(base+file);
           if (text) doc.files[file] = text;
         }

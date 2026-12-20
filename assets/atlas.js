@@ -22,7 +22,7 @@ export function initAtlas(host,projects,motion) {
   for (const field of host.querySelectorAll('.atlas-tools,.atlas-trails,.atlas-index label')) field.hidden=false;
   $('.atlas-controls').hidden=!sky;
   if (!sky) $('.atlas-stage').hidden=true;
-  $('.atlas-nav').textContent='Universe 3.0 · '+graph.sky.length+' galaxies';
+  $('.atlas-nav').textContent='Universe 4.0 · '+graph.sky.length+' galaxies';
   signal.textContent='Each bright star is a project. Select a galaxy.';
   list.replaceChildren();
   for (const g of graph.sky) {
@@ -72,5 +72,6 @@ export function initAtlas(host,projects,motion) {
   }
   setMotion(motion);
   sky?.show(graph);
+  if (location.hash==='#atlas' && new URLSearchParams(location.search).has('map')) open('link');
   return {setMotion,arrive:world=>open('arrival',world)};
 }

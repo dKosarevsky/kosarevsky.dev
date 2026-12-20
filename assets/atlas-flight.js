@@ -58,6 +58,37 @@ export function flight(path,explain,edgeFor,ui,onExit,enabled) {
       const X=w*.5,Y=h*.46;
       const speed=playing?Math.sin(phase*Math.PI):0;
       const color=path[at].color;
+      // Bend the background toward the next stop during the warp.
+      if (speed>0) {
+        const dest=path[Math.min(end,Math.floor(step)+1)];
+        c.save();
+        c.translate(X,Y);
+        c.globalCompositeOperation='lighter';
+        c.rotate(step*.9);
+        for (let i=0;i<3;i++) {
+          c.rotate(Math.PI*2/3);
+          const glow=c.createLinearGradient(0,-f*.4,0,f*.4);
+          glow.addColorStop(0,color+'00');glow.addColorStop(.5,dest.color+'bd');glow.addColorStop(1,color+'00');
+          c.strokeStyle=glow;
+          for(let j=0;j<9;j++){
+            c.globalAlpha=speed*(1-j/10)*.6;
+            c.lineWidth=1+j*.6;
+            c.beginPath();
+            c.moveTo(-f*.35,-f*.54);c.bezierCurveTo(f*.15,-f*.45,f*(.5+j*.04),-f*.22,f*.09,f*.51);
+            c.stroke();
+          }
+        }
+        c.restore();
+      }
+      // A rail marks actual stops and interpolates between them in flight.
+      for (let i=0;i<=end;i++) {
+        const u=X+f*.85*(i/end-.5),v=h*.73;
+        if (i<end) {
+          c.fillStyle=i<at?color:'#495464';
+          c.fillRect(u,v,f*.85/end,1);
+        }
+        star(u,v,at===i?3:1.6,path[i].color,0,false);
+      }
       light(X,Y,f*.84,color,.24);
       c.globalCompositeOperation='lighter';
       // Perspective throat. Opposite twists converge on the next stop.

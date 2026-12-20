@@ -18,6 +18,7 @@ export function routesFrom(edges,start) {
     neighbors.get(a).push([b,cost(edge)]);
     neighbors.get(b).push([a,cost(edge)]);
   }
+  for (const rows of neighbors.values()) rows.sort(([a],[b])=>a<b?-1:a>b?1:0);
   const costs = new Map([[start,0]]), pending = new Set([start]);
   while (pending.size) {
     let last;
@@ -56,10 +57,12 @@ export function unexpected(graph,index,origin,ai=false) {
       if (!ai) fallback ||= path;
       if (ai ? path.some(id=>!byId.get(id).hub && byId.get(id).group!==0) : first.group===end.group || path.length<4) continue;
       const diversity=new Set(path.map(id=>byId.get(id).group)).size;
-      const score=diversity*2 + (end.preview ? 3 : end.copy ? 2 : 0) - Math.abs(path.length-5);
+      const proven=path.slice(1).filter((id,i)=>edges.slice(0,graph.count).some(([a,b,k])=>
+        !['similar','domain','stack'].includes(k) && (a===path[i]&&b===id || b===path[i]&&a===id))).length;
+      const score=proven*4+diversity*2 + (end.preview ? 3 : end.copy ? 2 : 0) - Math.abs(path.length-5);
       choices.push({path,score});
     }
-    choices.sort((a,b)=>b.score-a.score);
+    choices.sort((a,b)=>b.score-a.score || a.path.join().localeCompare(b.path.join(),'en'));
     if (choices.length) return choices[origin ? index%choices.length : 0].path;
   }
   if (!fallback && origin) {
@@ -69,18 +72,50 @@ export function unexpected(graph,index,origin,ai=false) {
   return fallback || [];
 }
 
-export function why(panel,edge,byId,el) {
+// Exclude every edge of the chosen walk to expose a different real route.
+export function alternative(edges,path) {
+  const used=new Set(path.slice(1).map((id,i)=>[path[i],id].sort().join('|')));
+  const other=route(edges.filter(([a,b,k])=>k!=='tech' && !used.has([a,b].sort().join('|'))),path[0],path.at(-1));
+  return other.length<=9?other:[];
+}
+
+export function validWalk(edges,ids) {
+  return ids.length>=2 && ids.length<=64 && new Set(ids).size===ids.length &&
+    ids.slice(1).every((id,i)=>edges.some(([a,b])=>a===ids[i]&&b===id || b===ids[i]&&a===id));
+}
+
+let citations;
+export async function why(panel,edge,byId,el) {
+  let data;
+  const [from,to,type]=edge;
+  if (edge.digest && !['domain','concept','similar','archived'].includes(type)) {
+    try {
+      citations ||= fetch(new URL('./evidence.json',import.meta.url)).then(r=>r.json());
+      const [digest,body]=await citations;
+      if (digest!==edge.digest) throw Error();
+      data=body;
+      edge.proofs=data.proofs.filter(([a,b])=>a===from&&b===to || a===to&&b===from);
+      if (type==='tech') edge.source=data.tech[byId.get(to).name][edge.slot];
+    } catch {
+      citations=null;
+      panel.append(el('p','Sources unavailable. Reload to retry.'));
+      return;
+    }
+  }
+  if (edge.cut) panel.append(el('p','Without this idea, the map splits into separate groups unless you include technology links.'));
+
   function proof(id,path,line) {
     if (!path || !byId.get(id)?.repo) return;
     const link=el('a',byId.get(id).name+' · '+path+(line?' L'+line:'')+' ↗');
     link.target='_blank'; link.rel='noopener noreferrer';
-    link.href='https://github.com/'+byId.get(id).repo+'/blob/HEAD/'+path+(line?'#L'+line:'');
+    link.href='https://github.com/'+byId.get(id).repo+'/blob/'+(data?.revisions[id]||'HEAD')+'/'+path+(line?'#L'+line:'');
     panel.append(link);
   }
   let last;
   for (const [a,b,kind,weight,detail,line,left,right] of [edge,...edge.proofs||[]]) {
     const x=byId.get(a).name, y=byId.get(b).name;
     const verb={
+      evaluates:'evaluates', demonstrates:'demonstrates', competes:'competes with', 'shares-domain':'shares a domain with',
       teaches:'teaches',explores:'explores',archived:'had a recorded connection to',
       depends:'declares a dependency on',optional:'can use an optional component from',
       imports:'imports code from',ref:'links to',uses:'uses',complements:'complements',
@@ -95,14 +130,14 @@ export function why(panel,edge,byId,el) {
       kind==='concept' ? x+' explores '+y :
       'E5 matched their descriptions'+(detail?' around '+detail:'');
     const [source,file]=edge.source||[];
-    const role=/^(pytest|Playwright|Vitest)$/.test(y)?'Testing':/^(Docker|Docker Compose|GitHub Actions)$/.test(y)?'Infrastructure':
-      y==='Vite'||/^(scripts|build)\//.test(file)?'Build':'Runtime';
+    const role=/^(scripts|build)\//.test(file)?'Build':/^(pytest|Playwright|Vitest)$/.test(y)?'Testing':/^(Docker|Docker Compose|GitHub Actions)$/.test(y)?'Infrastructure':
+      y==='Vite'?'Build':byId.get(a).role==='Coursework'?'Learning':source==='import'?'Code':source==='manifest'?'Dependency':'Project';
     const tag=kind==='tech'?role+' · '+({tree:'File',language:'GitHub language',import:'Code import',manifest:'Manifest',description:'Author description'})[source]:
       kind==='concept'?({e:'TextRank + E5',a:'Curated',f:'Project files',s:'Technology',g:'GitHub topic',t:'Text match'})[source]:verb || kind==='course'?'Source-backed':kind==='similar'?'Inferred':kind==='domain'?'Handpicked':kind==='stack'?'Shared package':'Shared topic';
     if (last!==reason) panel.append(el('p',reason+'.'),el('small',tag+(['concept','tech'].includes(kind)?'':kind==='domain'?' · suggested reading':' · evidence '+weight+'/100')));
     last=reason;
     if (kind==='tech') proof(a,edge.source[1],edge.source[2]);
     else if (kind==='stack') { proof(a,line,left); proof(b,line,right); }
-    else proof(a,detail,line);
+    else if ((verb && kind!=='archived') || kind==='course') proof(a,detail,line);
   }
 }

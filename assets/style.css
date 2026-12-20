@@ -545,7 +545,10 @@ html.motion-off { scroll-behavior: auto; }
 .atlas-index input { font: 16px var(--sans); min-width: 0; width: 100%; color: var(--fg); padding: 13px; border: 0; background: transparent; }
 .atlas-index input::placeholder { color: #9eaa9e; }
 .atlas-nav { padding: 0 18px; min-height: 54px; text-transform: uppercase; letter-spacing: 1px; }
-.atlas-nav button { color: var(--lime); }
+.atlas-nav button { color: var(--lime); white-space:nowrap; }
+.atlas-nav { flex-wrap:wrap; gap:5px; padding-block:7px; overflow-wrap:anywhere; }
+.atlas-portals .atlas-more { display:block; margin:0; padding:7px 0; }
+.atlas-portals .atlas-why summary { padding:2px 0 8px; }
 .atlas-list { overflow: auto; scrollbar-color: #4a594c transparent; scrollbar-width: thin; padding: 0 18px 14px; flex: 1; }
 .atlas-row { width: 100%; min-height: 50px; border-top: 1px solid #263029; text-align: left; font-size: 15px; padding: 10px 2px; }
 .atlas-row::before { content: ''; width: 7px; height: 7px; border-radius: 50%; background: var(--hue); box-shadow: 0 0 10px var(--hue); flex-shrink: 0; }
