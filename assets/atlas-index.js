@@ -206,3 +206,7 @@ export const activity = [
   "vladislavglazkov/FileManager",
   "yurvazh/TopSecret",
 ];
+
+// Offline defaults. Production builds regenerate the index in the runner checkout.
+export const prOnly = ['CoolStartup/StartupIdeas','google/jpegli','ternaus/imread_benchmark'];
+export const sites = 'absolutkus auricoath blackhole chess fsp future geniza herdr legato orbit reliability search-arch td zero-corpus'.split(' ');

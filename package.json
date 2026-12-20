@@ -5,7 +5,7 @@
   "type": "module",
   "description": "Personal projects and games at kosarevsky.dev",
   "scripts": {
-    "check": "node --experimental-vm-modules scripts/check.mjs && npm run prototype:check",
+    "check": "node --test scripts/sync-atlas.test.mjs && node --experimental-vm-modules scripts/check.mjs && npm run prototype:check",
     "check:dist": "node scripts/check-dist.mjs",
     "build": "node scripts/build.mjs",
     "dev": "npm run build && python3 -m http.server 4173 --bind 127.0.0.1 --directory dist",

@@ -4,8 +4,8 @@ import { fileURLToPath } from 'node:url';
 import path from 'node:path';
 import { SourceTextModule } from 'node:vm';
 import { projects, filterProjects } from '../assets/projects.js';
-import { makeAtlas, groups, related } from '../assets/atlas-data.js';
-import { repos, owners } from '../assets/atlas-index.js';
+import { makeAtlas, groups, connections } from '../assets/atlas-data.js';
+import { repos, owners, sites, snippets, activity } from '../assets/atlas-index.js';
 
 const root = fileURLToPath(new URL('../', import.meta.url));
 const read = (name) => readFile(path.join(root, name), 'utf8');
@@ -25,11 +25,14 @@ assert.equal(new Set(projects.map((p) => p.id)).size, projects.length, 'Project 
 const atlas = makeAtlas(projects);
 const atlasIds = new Set(atlas.map(n => n.id));
 assert.equal(atlasIds.size, atlas.length, 'Duplicate atlas node');
-assert.ok(related.flat().every(id => atlasIds.has(id)), 'Broken atlas connection');
-assert.deepEqual(owners.map((_, i) => repos.filter(([owner]) => owner === i).length), [60,30,7]);
+assert.ok(connections(atlas).flat().every(id => atlasIds.has(id)), 'Broken atlas connection');
+assert.deepEqual(owners, ['dKosarevsky','agent-axiom','Absolentia']);
+assert.ok(owners.every((_,i) => repos.some(([owner]) => owner === i)));
+assert.equal(new Set(repos.map(([i,name]) => i+'/'+name.toLowerCase())).size, repos.length);
+assert.equal(atlas.filter(n => n.repo && !n.parent).length, repos.length);
 const links = new Set(atlas.flatMap(n => n.links.map(([,href]) => href)));
 for (const [owner, name, , fork] of repos) {
-  const node = atlas.find(n => n.id === name);
+  const node = atlas.find(n => !n.parent && n.repo === owners[owner] + '/' + name);
   assert.equal(node.repo, owners[owner] + '/' + name);
   assert.equal(node.kind === 'Fork', Boolean(fork));
   assert.ok(links.has('https://github.com/' + node.repo));
@@ -38,15 +41,17 @@ for (const n of atlas) {
   assert.ok(groups[n.group] && n.links.length, n.id);
   if (n.parent) assert.ok(atlasIds.has(n.parent));
   for (const [,href] of n.links) {
-    if (href.startsWith('#')) assert.equal(href, '#project-fortran');
+    if (href.startsWith('#')) assert.ok(projects.some(p => href === '#project-'+p.id));
     else assert.equal(new URL(href).protocol, 'https:');
   }
 }
 for (const p of projects) assert.ok(atlas.some(n => n.name === p.name), p.name);
 const domains = [...links].filter(href => href.startsWith('https:')).map(href => new URL(href).hostname);
-assert.deepEqual(domains.filter(host => host.endsWith('.kosarevsky.dev')).sort(),
-  'absolutkus auricoath blackhole chess fsp future geniza herdr legato orbit reliability search-arch td zero-corpus'.split(' ').map(s => s+'.kosarevsky.dev'));
-assert.equal(atlas.filter(n => n.kind === 'Gist').length, 4);
+assert.ok(sites.length && sites.every(s => /^[a-z0-9-]+$/.test(s)));
+assert.deepEqual([...new Set(domains.filter(host => host.endsWith('.kosarevsky.dev')))].sort(),
+  sites.map(s => s+'.kosarevsky.dev').sort());
+assert.equal(atlas.filter(n => n.kind === 'Gist').length, snippets.length);
+assert.equal(atlas.filter(n => n.parent).length, activity.length);
 assert.ok(atlas.filter(n => n.parent).every(n => n.kind === 'External activity'));
 assert.deepEqual(atlas.find(n => n.id === 'fortran').links.map(([,url]) => url), ['#project-fortran']);
 for (const href of links) {

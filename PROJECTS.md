@@ -68,11 +68,17 @@ Recheck the current state, public access and destination before adding it to the
 
 The About map is a separate, searchable index. The selected-work filters stay curated. The atlas groups projects by topic and keeps a project’s site, package and public code together. A fork is marked as a fork. Related-work paths are editorial connections, not claims of software dependencies.
 
-The 2026-12-20 snapshot covers all public repositories in dKosarevsky, agent-axiom and Absolentia, including 19 forks, plus four public gists. External activity is a separate branch for GitHub commit and pull request author matches. It includes inherited commit histories. Administrative access to other organizations and student repositories does not establish authorship. The contribution branch also links to live public issue and pull request searches.
+### Automated updates
 
-To refresh, compare the paginated GitHub public user repository and gist lists with assets/atlas-index.js. Review visibility, ownership, fork flags and site URLs before updating. For external activity, union repository names from public commit and PR searches for author dKosarevsky, excluding the three primary owners. Review the topic mapping and links in assets/atlas-data.js and the inventory checks in scripts/check.mjs. The browser only loads the local snapshot.
+The Pages workflow refreshes the atlas on main pushes, manual runs on main and every six hours at 02:23, 08:23, 14:23 and 20:23 UTC. Scheduled runs skip deployment when the public index is unchanged. The runner regenerates `assets/atlas-index.js` before validation and bundling. It never commits to the repository. Pull requests and local builds use the checked-in editorial snapshot. Test the live APIs with `node scripts/sync-atlas.mjs --dry-run` on Node 22+.
 
-The Cloudflare zone review covered 35 records, with 14 project subdomains including the reliability Worker. The www alias resolves to the portfolio. Mail and validation records are not projects. Recheck public page titles and HTTPS destinations when refreshing. Keep DNS values, credentials and private repository names out of the browser data. Axiom Spacetime links only to the public website code. The solver stays private.
+The public GitHub inputs are owner repositories of dKosarevsky, agent-axiom and Absolentia, public gists of dKosarevsky and external public commit and PR author matches. Search covers up to the latest 1,000 results per query, including inherited commit histories. Existing editorial IDs, descriptions and links take priority. New entries use the repository name and topics for classification, with Open source as the default. Forks remain marked. Promote projects to the featured collection separately in `assets/projects.js`.
+
+### Cloudflare DNS
+
+Store `CF_ZONE_ID` and `CF_DNS_TOKEN` as Actions secrets for this repository. Use a token restricted to Zone / DNS / Read for kosarevsky.dev only. Run Deploy to GitHub Pages on main to check both source counts. With neither secret set the workflow warns and uses the reviewed site list. Incomplete credentials, API errors and failed checks stop publication and preserve the last deployment.
+
+Discovery considers direct subdomains with A, AAAA, CNAME or Worker records. New sites must be proxied, use a recognized hosting target (Pages, Workers or GitHub Pages), be a Worker or have `atlas:public` in their record comment. They must serve HTML over HTTPS, with redirects limited to the same origin. Reviewed sites keep their links while their records exist. Mail, infrastructure names, wildcard records and records marked `atlas:hide` are excluded. Mark any unlisted public-facing web app before deployment. Only project slugs enter the index. DNS targets, comments and credentials stay out of the build. Matching sites and repositories share one node when the name is unambiguous. Axiom Spacetime links only to the public website code. The solver stays private.
 
 ## Earlier experiments
 

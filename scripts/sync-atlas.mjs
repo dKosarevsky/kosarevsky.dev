@@ -1,0 +1,202 @@
+import { writeFile, appendFile } from 'node:fs/promises';
+import { pathToFileURL } from 'node:url';
+import { setTimeout as delay } from 'node:timers/promises';
+import * as seed from '../assets/atlas-index.js';
+
+const domain = 'kosarevsky.dev';
+const github = 'https://api.github.com';
+const cf = 'https://api.cloudflare.com/client/v4';
+const { owners } = seed;
+const byName = (a,b) => a[1].localeCompare(b[1], 'en');
+const isOwner = login => owners.some(o => o.toLowerCase() === login.toLowerCase());
+
+async function request(url, token) {
+  for (let attempt = 0; attempt < 3; attempt++) {
+    try {
+      const res = await fetch(url, {
+        headers: token ? { Authorization: 'Bearer ' + token } : {},
+        signal: AbortSignal.timeout(20000), redirect: 'error',
+      });
+      if (!res.ok) throw new Error('HTTP ' + res.status);
+      return await res.json();
+    } catch (err) {
+      if (attempt === 2) throw new Error(new URL(url).hostname + ' request failed: ' + err.message);
+      await delay(2000 * (attempt + 1));
+    }
+  }
+}
+
+export async function pages(path, get) {
+  const rows = [];
+  for (let page = 1; page <= 100; page++) {
+    const url = new URL(github + path);
+    url.searchParams.set('per_page', 100);
+    url.searchParams.set('page', page);
+    const data = await get(url.href);
+    if (Array.isArray(data)) {
+      rows.push(...data);
+      if (data.length < 100) return rows;
+    } else {
+      if (data.incomplete_results !== false || !Number.isInteger(data.total_count) || !Array.isArray(data.items)) {
+        throw new Error('Incomplete GitHub search response');
+      }
+      rows.push(...data.items);
+      if (rows.length >= Math.min(1000, data.total_count)) return rows;
+      if (!data.items.length) throw new Error('Truncated GitHub search response');
+    }
+  }
+  throw new Error('GitHub pagination limit exceeded');
+}
+
+export function topic(words) {
+  const text = words.toLowerCase().replace(/[-_]/g,' ');
+  return [
+    /\b(ai|agent[s]?|llm|gpt|mcp|transformers|machine learning)\b/,
+    /\b(game[s]?|gaming|arcade|puzzle|chess)\b/,
+    /\b(science|research|physics|simulation|astronomy|math)\b/,
+    /\b(book[s]?|learn|course|education|tutorial)\b/,
+    /\b(music|audio|speech|voice|tts)\b/,
+    /\b(cli|tool[s]?|utility|plugin|sdk)\b/,
+    /\b(data|database|sql|server|network|infrastructure)\b/,
+  ].findIndex(re => re.test(text));
+}
+
+function homepage(value, sites) {
+  if (!URL.canParse(value)) return;
+  const u = new URL(value);
+  if (u.protocol !== 'https:' || u.port || u.username || u.password || u.search || u.hash) return;
+  if (sites.includes(u.hostname.split('.')[0]) && u.hostname.endsWith('.' + domain)
+      && u.hostname.split('.').length === 3) return u.href;
+  if (owners.some(o => u.hostname === o.toLowerCase() + '.github.io')) return u.href;
+}
+
+export function repoRows(rows, index, sites) {
+  const result = [];
+  for (const r of rows) {
+    if (r.private !== false || r.visibility !== 'public' || r.owner?.login !== owners[index]) continue;
+    if (!/^[\w.-]+$/.test(r.name) || typeof r.fork !== 'boolean') throw new Error('Malformed repository');
+    const base = seed.repos.find(([i,n]) => i === index && n === r.name);
+    const row = [index, r.name, r.language || '', Number(r.fork)];
+    const site = homepage(r.homepage, sites) || base?.[4];
+    if (base && !base[5]) {
+      if (site) row.push(site);
+    } else {
+      // Namespaced keys keep new repositories separate from editorial IDs and other owners.
+      const hint = topic([r.name,...(r.topics || [])].join(' '));
+      row.push(site || null, {group: hint < 0 ? 7 : hint});
+    }
+    result.push(row);
+  }
+  if (!result.length) throw new Error('Empty public repository list for ' + owners[index]);
+  return result.sort(byName);
+}
+
+async function contributions(get) {
+  const query = 'author:' + owners[0] + ' is:public -user:' + owners[0] + ' -org:' + owners[1] + ' -org:' + owners[2];
+  const commits = await pages('/search/commits?sort=committer-date&q=' + encodeURIComponent(query), get);
+  const pulls = await pages('/search/issues?sort=created&q=' + encodeURIComponent('is:pr ' + query), get);
+  const external = name => /^[\w-]+\/[\w.-]+$/.test(name) && !isOwner(name.split('/')[0]);
+  const activity = new Set(commits.filter(c => c.repository?.private === false)
+    .map(c => c.repository.full_name).filter(external));
+  const prOnly = new Set();
+  for (const pr of pulls) {
+    if (!pr.repository_url?.startsWith(github + '/repos/')) continue;
+    const name = pr.repository_url.slice((github + '/repos/').length);
+    if (!external(name) || activity.has(name)) continue;
+    prOnly.add(name);
+    activity.add(name);
+  }
+  return {activity: [...activity].sort(), prOnly: [...prOnly].sort()};
+}
+
+export async function githubIndex(sites, get) {
+  const repos = [];
+  for (const [index, login] of owners.entries()) {
+    const rows = await pages('/users/' + login + '/repos?type=owner&sort=full_name', get);
+    repos.push(...repoRows(rows,index,sites));
+  }
+  const gists = await pages('/users/' + owners[0] + '/gists', get);
+  const snippets = gists.filter(g => g.public === true && g.owner?.login === owners[0] && /^[a-f0-9]+$/.test(g.id))
+    .map(g => [g.id, Object.keys(g.files)[0]?.slice(0,96) || 'Gist']).sort((a,b) => a[0].localeCompare(b[0]));
+  return {owners,repos,snippets,sites,...await contributions(get)};
+}
+
+// Never include DNS targets, comments, account identifiers or raw responses in the output.
+export function candidate(record) {
+  if (!['A','AAAA','CNAME','Worker'].includes(record.type) || record.comment?.includes('atlas:hide')) return;
+  const slug = record.name?.toLowerCase().split('.')[0];
+  if (!slug || record.name !== slug + '.' + domain || !/^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$/.test(slug)) return;
+  if (/^(www\d*|mail\d*|mx\d*|smtp|pop3?|imap|webmail|autodiscover|autoconfig|ftp|vpn|ssh|admin|auth|sso|api|internal|private|dev|test|stage|staging|preview|dashboard|monitor|ns\d*)(-|$)/.test(slug)) return;
+  if (seed.sites.includes(slug) || record.type === 'Worker' || record.proxied === true ||
+      /\.(github\.io|pages\.dev|workers\.dev)\.?$/i.test(record.content) ||
+      record.comment?.includes('atlas:public')) return slug;
+}
+
+async function publicPage(slug) {
+  const origin = 'https://' + slug + '.' + domain;
+  try {
+    let url = new URL(origin);
+    for (let i=0; i<4; i++) {
+      const res = await fetch(url, {redirect:'manual',signal:AbortSignal.timeout(8000)});
+      await res.body?.cancel();
+      if (res.status === 200) return /^text\/html\b/i.test(res.headers.get('content-type'));
+      if (![301,302,303,307,308].includes(res.status) || !res.headers.has('location')) return false;
+      url = new URL(res.headers.get('location'),url);
+      if (url.origin !== origin || url.username || url.password) return false;
+    }
+  } catch { /* Try newly configured sites again on the next run. */ }
+  return false;
+}
+
+export async function cloudflare(zone, get, check = publicPage) {
+  if (!/^[a-f0-9]{32}$/.test(zone)) throw new Error('Invalid Cloudflare zone ID');
+  const names = new Set();
+  for (let page=1; ; page++) {
+    const data = await get(cf + '/zones/' + zone + '/dns_records?per_page=100&page=' + page);
+    const info = data.result_info;
+    if (!data.success || !Array.isArray(data.result) || info?.page !== page ||
+        !Number.isInteger(info.total_pages) || page > info.total_pages || !data.result.length) {
+      throw new Error('Incomplete Cloudflare response');
+    }
+    for (const r of data.result) {
+      const slug = candidate(r);
+      if (slug) names.add(slug);
+    }
+    if (page === info.total_pages) break;
+  }
+  if (!names.size) throw new Error('No project domains found in Cloudflare');
+  const sites = [];
+  for (const slug of names) {
+    if (seed.sites.includes(slug) || await check(slug)) sites.push(slug);
+  }
+  return sites.sort();
+}
+
+export function serialize(data) {
+  return Object.entries(data).map(([key,value]) => 'export const ' + key + ' = ' + JSON.stringify(value) + ';\n').join('');
+}
+
+async function main() {
+  const {CF_ZONE_ID, CF_DNS_TOKEN, GITHUB_TOKEN, GITHUB_OUTPUT, GITHUB_EVENT_NAME} = process.env;
+  let sites = seed.sites;
+  if (CF_DNS_TOKEN || CF_ZONE_ID) {
+    if (!CF_DNS_TOKEN || !CF_ZONE_ID) throw new Error('Cloudflare configuration incomplete');
+    sites = await cloudflare(CF_ZONE_ID, url => request(url,CF_DNS_TOKEN));
+    console.log('Cloudflare DNS: ' + sites.length + ' project sites');
+  } else {
+    console.warn('::warning::Cloudflare is not configured. Using reviewed project sites.');
+  }
+  const data = await githubIndex(sites, url => request(url,GITHUB_TOKEN));
+  console.log('GitHub: %d repositories, %d gists, %d external repositories',data.repos.length,data.snippets.length,data.activity.length);
+  const source = serialize(data);
+  if (process.argv.includes('--dry-run')) return;
+  await writeFile(new URL('../assets/atlas-index.js',import.meta.url),source);
+  if (GITHUB_EVENT_NAME === 'schedule' && GITHUB_OUTPUT) {
+    const res = await fetch('https://' + domain + '/assets/atlas-index.js', {signal:AbortSignal.timeout(15000)});
+    const changed = !res.ok || (await res.text()) !== source;
+    await appendFile(GITHUB_OUTPUT,'changed=' + changed + '\n');
+    console.log(changed ? 'Atlas changed' : 'Atlas unchanged, skipping deployment');
+  }
+}
+
+if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) await main();
