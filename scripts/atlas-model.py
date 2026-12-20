@@ -76,4 +76,9 @@ if __name__ == '__main__':
             if list(result['topics'].values()) != [1, 1, 3, 4, 4, 2] or result['edges']:
                 raise ValueError('Unexpected E5 classifications or spurious connections')
         else:
-            json.dump(build(json.load(sys.stdin), similarity), sys.stdout, allow_nan=False)
+            result=build(json.load(sys.stdin), similarity)
+            correct,total,supported,count=result['audit']
+            print(f'Leave-one-out agreement {correct}/{total}, independent concept support {supported}/{count}',file=sys.stderr)
+            if total>=50 and (correct<total*.75 or supported<count*.65):
+                print('::warning::Review atlas classification quality',file=sys.stderr)
+            json.dump(result, sys.stdout, allow_nan=False)

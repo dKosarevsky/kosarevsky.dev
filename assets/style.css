@@ -619,3 +619,10 @@ body:has(.atlas-wide) { overflow: hidden; }
   .atlas-wide .atlas-modes {font-size:11px;gap:2px;}
   .atlas-wide .atlas-modes button {padding:7px 4px}
 }
+
+.atlas-discover { display:flex; align-items:center; gap:10px; }
+.atlas-discover select { font:12px var(--mono); color:#def1ff; background:#111b20; padding:7px; border:1px solid #334850; border-radius:6px; width:clamp(145px,23vw,254px); }
+.atlas-trails .atlas-discover button { width:auto; white-space:nowrap; padding:10px 3px; }
+.atlas-discover { justify-content:center; }
+.atlas-portals summary { cursor:pointer; color:var(--lime); font:12px var(--mono); padding:13px 0; }
+.atlas-portals button { text-align:left; }

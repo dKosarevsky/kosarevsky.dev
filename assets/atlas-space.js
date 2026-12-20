@@ -15,31 +15,58 @@ export function galaxies(graph,month) {
     if (!children.length) return;
     const id=hub.id;
     const color=({'Interactive Games':'#9abfff','Interactive research':'#ffb05c','Agent Anvil':'#c8ff64'})[hub.name] || palette[seed(id)%palette.length];
-    const g={...hub,color,children,stars:[]};
+    const g={...hub,name:hub.name.replace(/ collection$/,''),color,children,stars:[],portals:[],guests:hub.children.filter(n=>!children.includes(n) && !n.stub)};
+    const coords=children.map(n=>n.pos||[0,0]);
+    g.center=[0,1].map(i=>coords.reduce((sum,p)=>sum+p[i],0)/coords.length);
     for (const n of children) {
       homes.set(n.id,g);
       assigned.add(n.id);
       const activity=n.dates?.[2]?.[latest]||0;
-      g.stars.push({n,key:seed(n.id),born:!!latest && n.dates?.[0]===latest,power:Math.min(1,Math.log2(activity+1)/5)});
+      const [x,y]=n.pos||g.center;
+      g.stars.push({n,key:seed(n.id),angle:Math.atan2(y-g.center[1],x-g.center[0]),born:!!latest && n.dates?.[0]===latest,power:Math.min(1,Math.log2(activity+1)/5)});
     }
     sky.push(g);
   }
-  for (const h of graph.systems) add(h);
-  for (const [name,sets] of [['Independent AI',[0]],['Lab & studio',[1,2,3,4]],['Engineering',[5,6,7]]]) {
+  for (const h of graph.systems) {
+    if (h.type!=='Collection' || h.children.filter(n=>!assigned.has(n.id)).length>=2) add(h);
+  }
+  for (const [name,sets] of [['Independent AI',[0]],['Learning',[3]],['Studio',[1,2,4]],['Data & systems',[6]],['Engineering',[5,7]]]) {
     add({id:'Sky:'+name,name,kind:'Region',group:sets[0],hub:true,
       children:graph.roots.filter(n=>n.role && sets.includes(n.group))});
   }
+  // A bridge keeps every reason and an actual traversable route.
   const bridges=new Map();
-  const connect=(a,b,label)=>{
+  function connect(a,b,label,via) {
     const x=homes.get(a),y=homes.get(b);
     if (!x || !y || x===y) return;
     const key=[x.id,y.id].sort().join('|');
-    if (!bridges.has(key)) bridges.set(key,[x,y,label]);
-  };
-  for (const [a,b] of graph.edges.slice(0,graph.count)) connect(a,b,'Direct link');
-  for (const c of graph.concepts) for (const n of c.children.slice(1)) connect(c.children[0].id,n.id,c.name);
-  graph.sky=sky;
-  graph.bridges=[...bridges.values()];
+    if (!bridges.has(key)) bridges.set(key,[x,y,[],via?[a,via,b]:[a,b]]);
+    const labels=bridges.get(key)[2];
+    if (!labels.includes(label)) labels.push(label);
+  }
+  for (const [a,b] of graph.edges.slice(0,graph.count)) connect(a,b,graph.byId.get(a).name+' ↔ '+graph.byId.get(b).name);
+  for (const c of graph.concepts) {
+    const ids=[...new Map(c.children.map(n=>[homes.get(n.id),n.id])).values()];
+    ids.forEach((a,i)=>ids.slice(i+1).forEach(b=>connect(a,b,c.name,c.id)));
+  }
+  graph.sky=sky.sort((a,b)=>a.center[1]-b.center[1] || a.center[0]-b.center[0]);
+  graph.bridges=[...bridges.values()].sort((a,b)=>b[2].length-a[2].length);
+  for (const [a,b,labels,path] of graph.bridges) {
+    a.portals.push([b,labels,path]);
+    b.portals.push([a,labels,[...path].reverse()]);
+  }
+  for (const g of sky) {
+    // Show intersections as an intermediate zoom level. Keep peer galaxies reachable.
+    const seen=new Set();
+    g.clusters=[];
+    for (const c of graph.concepts) {
+      const members=c.children.filter(n=>g.children.includes(n));
+      const key=members.map(n=>n.id).sort().join('|');
+      if (members.length<2 || members.length===g.children.length || seen.has(key)) continue;
+      seen.add(key);
+      g.clusters.push({...c,children:members});
+    }
+  }
   return graph;
 }
 
@@ -112,22 +139,29 @@ export function createSky(canvas,select) {
     const cols=clamp(Math.round(Math.sqrt(sky.length*w/h*.86)),w<440?2:3,Math.max(3,Math.floor(w/138)));
     const rows=Math.ceil(sky.length/cols)||1;
     const cw=w/cols,ch=(h-86)/rows;
-    const radius=Math.max(9,Math.min(cw*.43,ch*.53));
+    const radius=Math.max(9,Math.min(cw*.46,ch*.58));
     const positions=new Map();
     for (const [i,g] of sky.entries()) {
       const key=seed(g.id),depth=noise(key);
       const x=cw*((i%cols)+.5+(cols-Math.min(cols,sky.length-Math.floor(i/cols)*cols))/2)
         +cw*(Math.sin(turn+key+t*.09)*.055+(noise(key+1)-.5)*.12);
       const y=31+ch*(Math.floor(i/cols)+.44+Math.cos(key+t*.13)*.047+pitch*(depth-.5)*.2);
-      positions.set(g,{g,key,x,y,r:radius*(.82+.18*depth)*(hot===g?1.14:1)});
+      positions.set(g,{g,key,x,y,r:radius*(.68+.32*Math.min(1,Math.sqrt(g.children.length/8)))*(hot===g?1.14:1)});
     }
-    for (const [a,b] of bridges) {
+    for (const [a,b,reasons] of bridges) {
+      ctx.lineWidth=.65+Math.min(2,reasons.length*.35);
       const p=positions.get(a),q=positions.get(b);
       const active=hot===a||hot===b;
-      ctx.strokeStyle=a.color+(active?'af':hot?'0b':'34');
+      ctx.strokeStyle=a.color+(active?'b0':hot?'09':reasons.length>1?'52':'25');
       const mx=(p.x+q.x)*.5+(p.y-q.y)*.17,my=(p.y+q.y)*.5+(q.x-p.x)*.17;
       ctx.beginPath();ctx.moveTo(p.x,p.y);ctx.quadraticCurveTo(mx,my,q.x,q.y);ctx.stroke();
       const f=(noise(p.key)+t*.115)%1,u=1-f;
+      if (active) {
+        const x=(p.x+q.x+2*mx)/4,y=(p.y+q.y+2*my)/4;
+        light(x,y,17,b.color,.52);
+        ctx.beginPath();ctx.ellipse(x,y,7,3,t*1.3+q.key,0,tau);
+        ctx.fillStyle='#040811';ctx.fill();ctx.stroke();
+      }
       light(u*u*p.x+2*u*f*mx+f*f*q.x,u*u*p.y+2*u*f*my+f*f*q.y,active?6:2,a.color);
     }
     for (const {g,x,y,key,r} of positions.values()) {
@@ -138,8 +172,8 @@ export function createSky(canvas,select) {
       ctx.rotate(t*.065+turn);
       ctx.drawImage(layers.get(g.id),-r,-r,2*r,2*r);
       light(0,0,r*.52,g.color,.65);
-      for (const {key:k,power,born} of g.stars) {
-        const a=noise(k+315)*tau+t*(.09+noise(k)*.18),d=r*(.18+.62*noise(k));
+      for (const {key:k,power,born,angle} of g.stars) {
+        const a=angle+noise(k+315)*.6+t*.12,d=r*(.19+.62*noise(k));
         const sx=Math.cos(a)*d,sy=Math.sin(a)*d;
         ctx.save();ctx.translate(sx,sy);ctx.rotate(-t*.065-turn);ctx.scale(1,1.7);
         star(0,0,1.35+power+(born?1:0),g.color,power,born);
@@ -186,7 +220,10 @@ export function createSky(canvas,select) {
       drag.moved ||= Math.hypot(x,y)>5;
       turn=drag.turn+x*.012; pitch=clamp(drag.pitch+y*.012,-1,1);
       hot=null;
-    } else hot=pick(e);
+    } else {
+      hot=pick(e);
+      hint.textContent=hot?hot.name+' · '+hot.portals.length+' wormholes':'Drag to orbit · Select a galaxy';
+    }
     canvas.style.cursor=hot?'pointer':'grab';request();
   };
   canvas.onpointerup=e=>{
@@ -196,7 +233,12 @@ export function createSky(canvas,select) {
     if (g) select(g);
   };
   canvas.onpointercancel=()=>drag=null;
-  canvas.onpointerleave=()=>{hot=null;request();};
+  canvas.onpointerleave=()=>{hot=null;hint.textContent='Drag to orbit · Select a galaxy';request();};
+  canvas.onwheel=e=>{
+    if (!flight && !e.ctrlKey && e.deltaY<0 && document.activeElement===canvas && hot) {
+      e.preventDefault();select(hot);
+    }
+  };
   canvas.onkeydown=e=>{
     if (flight) return;
     if (['Enter','+','='].includes(e.key)) select(hot||graph.sky[0]);

@@ -2,7 +2,7 @@ import { cp, mkdir, readFile, rm, stat, writeFile } from "node:fs/promises";
 import { createHash } from "node:crypto";
 import { fileURLToPath } from "node:url";
 import path from "node:path";
-import { build } from "esbuild";
+import { build, transform } from "esbuild";
 import { destinations } from '../assets/multiverse.js';
 
 const root = fileURLToPath(new URL("../", import.meta.url));
@@ -56,6 +56,8 @@ await build({
   external:['./atlas-index.js','./atlas-panel.js','./atlas-explore.js'],
   bundle:true, format:'esm', target:'es2022', minify:true,
 });
+const sheet=path.join(output,'assets/style.css');
+await writeFile(sheet,(await transform(await readFile(sheet,'utf8'),{loader:'css',minify:true})).code);
 // One content revision keeps HTML and the complete lazy module graph in sync.
 const hash = createHash("sha256");
 for (const name of ["app.js", "projects.js", "atlas.js", "atlas-index.js", "atlas-panel.js", "atlas-explore.js", "multiverse.js", "multiverse-scene.js", "style.css", "hero/multiverse-poster.webp"]) {

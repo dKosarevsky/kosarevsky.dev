@@ -79,8 +79,9 @@ export function initPanel(host, all, motion, {groups,slice,explain,sky,months}) 
     const button = el('button', '', 'atlas-row');
     button.type = 'button';
     button.style.setProperty('--hue',n.color);
-    button.append(el('span',n.parent ? n.repo : n.name),el('small',(n.hub && n.kind && matches ? n.kind : n.children?.length) || (n.kind === 'Repository' ? n.language || 'Code' : n.kind)));
-    if (n.stub) button.lastElementChild.textContent='Scaffold';
+    button.append(el('span',n.parent ? n.repo : n.also?[n.name,...n.also].join(' / '):n.name),el('small',(n.hub && n.kind && matches ? n.kind : n.children?.length) || (n.kind === 'Repository' ? n.language || 'Code' : n.kind)));
+    if (n.portals) button.lastElementChild.textContent=n.children.length+' stars';
+    else if (n.stub) button.lastElementChild.textContent='Scaffold';
     else if (n.date || n.type || n.kind==='Person') button.lastElementChild.textContent=n.date || n.type || n.kind;
     else if (n.role && n.role!=='Project') button.lastElementChild.textContent=n.role;
     if (typeof reason === 'string') {
@@ -105,6 +106,20 @@ export function initPanel(host, all, motion, {groups,slice,explain,sky,months}) 
       line.append(a);
     }
     return line;
+  }
+  function unique(items) {
+    const seen=new Map();
+    return items.filter(n=>{
+      if (!n.hub || !n.children) return true;
+      const key=n.children.map(x=>x.id).sort().join('|');
+      if (seen.has(key)) {
+        const first=seen.get(key);
+        (first.also ||= new Set()).add(n.name);
+        return false;
+      }
+      seen.set(key,n);
+      return true;
+    });
   }
   function connected(n) {
     return related.filter(([a,b])=>a===n.id || b===n.id)
@@ -149,8 +164,8 @@ export function initPanel(host, all, motion, {groups,slice,explain,sky,months}) 
   function render(focus = false) {
     serial++;
     const choosing=tracing && !tracing.length;
-    input.placeholder=choosing?'Find a destination':'Project, idea or technology';
-    input.setAttribute('aria-label',choosing?'Find a destination':'Search projects, sites and repositories');
+    input.placeholder=choosing?'Find a destination':connecting?'Choose a starting project':'Project, idea or technology';
+    input.setAttribute('aria-label',input.placeholder);
     if (!choosing) destination='';
     if (choosing || tracing) input.value=destination;
     else input.value=matches?(matches.query||input.value):'';
@@ -165,6 +180,10 @@ export function initPanel(host, all, motion, {groups,slice,explain,sky,months}) 
         : arrival && branch?.name===arrival.system ? arrival.name+' / '+arrival.system :
         openSky()?'Each bright star is a project. Select a galaxy.':'Select a star or zoom into a group';
     }
+    if (month && graph.since && month>=graph.since) {
+      const delta=graph.changes.filter(r=>r[0]===month);
+      signal.textContent+=' · '+delta.filter(r=>r[3]).length+' new links';
+    }
     nav.replaceChildren();
     list.replaceChildren();
     const depth = selected || branch || matches;
@@ -174,7 +193,7 @@ export function initPanel(host, all, motion, {groups,slice,explain,sky,months}) 
       b.onclick = back;
       nav.append(b);
     }
-    const title = el('span',selected ? selected.role || selected.kind : matches ? matches.length+' results' : branch?.name || ({sky:'Living universe · '+graph.sky.length+' galaxies',story:'My story',tech:'Technology',topics:'Explore by topic',concepts:'Shared ideas',systems:'Explore ecosystems'})[mode]);
+    const title = el('span',selected ? selected.role || selected.kind : matches ? matches.length+' results' : branch?.name || ({sky:'Universe 3.0 · '+graph.sky.length+' galaxies',story:'My story',tech:'Technology',topics:'Explore by topic',concepts:'Shared ideas',systems:'Explore ecosystems'})[mode]);
     title.setAttribute('role','status');
     nav.append(title);
     if (tracing) {
@@ -202,7 +221,9 @@ export function initPanel(host, all, motion, {groups,slice,explain,sky,months}) 
       if (n.copy) detail.append(el('p',n.copy));
       detail.append(links(n));
       list.append(detail);
-      const peers = connected(n);
+      const peers = unique(connected(n));
+      const memberships=graph.systems.filter(h=>h.children.includes(n));
+      if (memberships.length>1) list.append(el('p','Member of '+memberships.map(h=>h.name).join(' · '),'atlas-note'));
       if (peers.length) {
         const path = el('button','Find a path ↗','atlas-path');
         path.type = 'button';
@@ -228,9 +249,21 @@ export function initPanel(host, all, motion, {groups,slice,explain,sky,months}) 
         jump.onclick=()=>{mode='sky'; range.value=months.indexOf(branch.date); seek();};
         list.append(el('p','First indexed repository in this chapter · '+branch.children[0].name,'atlas-note'),jump);
       }
+      if (branch?.also) list.append(el('p','Same projects · '+[...branch.also].join(' / '),'atlas-note'));
       if (branch?.alias || branch?.family) list.append(el('p','Also grouped under '+(branch.alias||branch.family.name),'atlas-note'));
       if (branch?.type) list.append(el('p',branch.type+' · '+branch.children.length+' projects','atlas-note'));
+      if (branch?.portals?.length && !matches) {
+        const links=el('details','','atlas-portals');
+        links.append(el('summary','✧ Wormholes · '+branch.portals.length+' destinations'));
+        for (const [target,labels,path] of branch.portals) {
+          const btn=row(target,labels.join(' · '));
+          btn.onclick=()=>journey(path,true);
+          links.append(btn);
+        }
+        list.append(links);
+      }
       if (!branch && !matches && mode==='story') list.append(el('p','Chapters begin with the earliest dated repository in each field.','atlas-note'));
+      if (branch?.clusters?.length && !matches) list.append(el('small','Zoom into a theme','atlas-label'));
       const items = visibleItems();
       if (mode!=='sky' && overview.length>12 && items!==overview && !matches && !branch) {
         const more=el('button','More '+(mode==='concepts'?'concepts':'groups')+'  '+(page+1)+' / '+Math.ceil(overview.length/12)+' →','atlas-more');
@@ -243,10 +276,16 @@ export function initPanel(host, all, motion, {groups,slice,explain,sky,months}) 
       }
       if (!items.length) list.append(el('p',matches?'No matches. Try a topic, language or domain.':'No groups in this month. Try Topics.','atlas-note'));
       list.append(...items.map(row));
+      if (branch?.clusters?.length && !matches) {
+        list.append(el('small','All stars','atlas-label'),...branch.children.map(row));
+      }
+      if (branch?.guests?.length && branch.kind==='Ecosystem' && !matches) {
+        list.append(el('small','Shared with other galaxies','atlas-label'),...branch.guests.map(row));
+      }
     }
     list.scrollTop = 0;
     if (openSky()) sky.show(graph);
-    else view?.show(visibleItems(),selected,selected ? connected(selected) : [],branch);
+    else view?.show(visibleItems(),selected,selected ? unique(connected(selected)) : [],branch);
     if (focus) (nav.querySelector('button') || input).focus({preventScroll:true});
   }
   function visibleItems() {
@@ -256,6 +295,8 @@ export function initPanel(host, all, motion, {groups,slice,explain,sky,months}) 
       const size=Math.ceil(overview.length/Math.ceil(overview.length/12));
       return overview.slice(page*size,(page+1)*size);
     }
+    if (branch.clusters?.length) return [...branch.clusters,...branch.children.filter(n=>!branch.clusters.some(c=>c.children.includes(n)))];
+    if (branch.kind==='Field') return unique(branch.children);
     if (!branch.systems?.length) return branch.children;
     return [...branch.systems,...branch.children.filter(n=>!branch.systems.some(h=>h.children.includes(n)))];
   }
@@ -289,7 +330,7 @@ export function initPanel(host, all, motion, {groups,slice,explain,sky,months}) 
     if (n.children) {
       input.value = '';
       matches = selected = null;
-      parent=branch?.systems?.includes(n) ? branch : null;
+      parent=branch?.systems?.includes(n) || branch?.clusters?.includes(n) || branch?.kind==='Field' && branch.children.includes(n) ? branch : null;
       if (!parent && mode!=='sky' && mode!=='story' && n.kind) {
         mode = ({Ecosystem:'systems',Concept:'concepts',Technology:'tech',Person:'story',Milestone:'story',Institution:'story'})[n.kind]||mode;
         updateMode();
@@ -297,6 +338,10 @@ export function initPanel(host, all, motion, {groups,slice,explain,sky,months}) 
       branch = n;
     } else {
       selected = n;
+      if (connecting) {
+        connecting=false;
+        return explore(()=>{tracing=[];matches=null;input.value='';render();input.focus({preventScroll:true});});
+      }
       if (!matches || !matches.includes(n)) {
         input.value = '';
         matches = null;
@@ -311,6 +356,7 @@ export function initPanel(host, all, motion, {groups,slice,explain,sky,months}) 
   function back() {
     stop();
     if (trip) return finishFlight();
+    connecting=false;
     if (tracing) {
       if (unexpected) { unexpected=false; tracing=selected=null; }
       else tracing=tracing.length ? [] : null;
@@ -324,7 +370,7 @@ export function initPanel(host, all, motion, {groups,slice,explain,sky,months}) 
   function reset() {
     input.value = '';
     tracing = selected = matches = branch = parent = null;
-    page=0; unexpected=false;
+    page=0; unexpected=connecting=false;
     view?.reset();
     render();
   }
@@ -337,7 +383,7 @@ export function initPanel(host, all, motion, {groups,slice,explain,sky,months}) 
       return;
     }
     tracing = selected = branch = parent = null; unexpected=false;
-    matches=q?search(nodes,graph,q):null;
+    matches=connecting?roots.filter(n=>n.role && n.search.includes(q) && connected(n).length):q?search(nodes,graph,q):null;
     if (matches) matches.query=input.value;
     render();
   };
@@ -347,19 +393,45 @@ export function initPanel(host, all, motion, {groups,slice,explain,sky,months}) 
     if (e.key === 'ArrowDown') { e.preventDefault(); list.querySelector('button')?.focus(); }
   };
   const control = name => $('[data-map="'+name+'"]');
+  let connecting=false;
+  function journey(path,fly) {
+    stop();
+    tracing=path.map(id=>byId.get(id));
+    selected=tracing[0]; unexpected=true;
+    signal.textContent=selected.name+' → '+tracing.at(-1).name;
+    render(true);
+    if (fly && sky) startFlight();
+  }
   const discover = control('discover');
   discover.onclick=()=>{
     stop();
+    const kind=$('select').value;
+    if (kind==='history') {
+      if (!play.disabled) play.click();
+      else setMode('story');
+      return;
+    }
+    if (kind==='connect') {
+      if (selected && !tracing && !selected.hub) {
+        return explore(()=>{tracing=[];unexpected=false;render();input.focus({preventScroll:true});});
+      }
+      setMode('topics');
+      matches=roots.filter(n=>n.role && connected(n).length);
+      connecting=true;
+      render();
+      signal.textContent='Choose a starting project, then a destination.';
+      input.focus({preventScroll:true});
+      return;
+    }
+    connecting=false;
     explore(tools=>{
-      const path=tools.unexpected(graph,sequence++,unexpected?null:selected);
+      const ai=kind==='ai';
+      const path=tools.unexpected(graph,kind==='surprise'?Math.floor(Math.random()*roots.length):sequence++,ai||unexpected?null:selected,ai);
       if (!path.length) {
         signal.textContent='No cross-project route here. Try another star.';
         return;
       }
-      tracing=path.map(id=>byId.get(id));
-      selected=tracing[0]; unexpected=true;
-      signal.textContent=selected.name+' → '+tracing.at(-1).name;
-      render(true);
+      journey(path,kind==='surprise');
     });
   };
   control('out').onclick = () => openSky()?setMode('topics'):view.zoom(.8);
@@ -382,7 +454,8 @@ export function initPanel(host, all, motion, {groups,slice,explain,sky,months}) 
   function updateMode() {
     page=0;
     for (const button of modes) button.setAttribute('aria-pressed',button.dataset.view===mode);
-    overview.splice(0,overview.length,...graph[mode].filter(h=>h.children.length));
+    const items=mode==='concepts' && graph.folders.length?graph.folders:graph[mode];
+    overview.splice(0,overview.length,...items.filter(h=>h.children.length));
   }
   let timeline;
   function seek() {
@@ -459,7 +532,7 @@ export function initPanel(host, all, motion, {groups,slice,explain,sky,months}) 
       else back();
     }
     if (wide && e.key === 'Tab') {
-      const focusable = [...host.querySelectorAll('canvas,button:enabled,input,a,summary')].filter(el=>el.getClientRects().length);
+      const focusable = [...host.querySelectorAll('canvas,button:enabled,input,select,a,summary')].filter(el=>el.getClientRects().length);
       if (e.shiftKey && document.activeElement === focusable[0]) { e.preventDefault(); focusable.at(-1).focus(); }
       else if (!e.shiftKey && document.activeElement === focusable.at(-1)) { e.preventDefault(); focusable[0].focus(); }
     }

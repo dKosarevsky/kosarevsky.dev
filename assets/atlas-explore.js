@@ -39,9 +39,9 @@ export function route(edges,start,end) {
 }
 
 // Favor short bridges across disciplines, never jump across a missing edge.
-export function unexpected(graph,index,origin) {
+export function unexpected(graph,index,origin,ai=false) {
   const {roots,edges,byId}=graph;
-  const pool=roots.filter(n=>!n.stub && !['Gist','Fork','Activity'].includes(n.kind));
+  const pool=roots.filter(n=>(!ai || n.group===0) && !n.stub && !['Gist','Fork','Activity'].includes(n.kind));
   const featured=pool.filter(n=>n.preview || n.copy);
   const starts=origin?[origin]:featured.length>1?featured:pool;
   let fallback;
@@ -53,8 +53,8 @@ export function unexpected(graph,index,origin) {
     for (const end of pool) {
       const path=paths.get(end.id);
       if (!path || path.length<3 || path.length>7) continue;
-      fallback ||= path;
-      if (first.group===end.group || path.length<4) continue;
+      if (!ai) fallback ||= path;
+      if (ai ? path.some(id=>!byId.get(id).hub && byId.get(id).group!==0) : first.group===end.group || path.length<4) continue;
       const diversity=new Set(path.map(id=>byId.get(id).group)).size;
       const score=diversity*2 + (end.preview ? 3 : end.copy ? 2 : 0) - Math.abs(path.length-5);
       choices.push({path,score});
@@ -71,16 +71,17 @@ export function unexpected(graph,index,origin) {
 
 export function why(panel,edge,byId,el) {
   function proof(id,path,line) {
-    if (!line || !byId.get(id)?.repo) return;
-    const link=el('a',byId.get(id).name+' · '+path.split('/').at(-1)+' L'+line+' ↗');
+    if (!path || !byId.get(id)?.repo) return;
+    const link=el('a',byId.get(id).name+' · '+path+(line?' L'+line:'')+' ↗');
     link.target='_blank'; link.rel='noopener noreferrer';
-    link.href='https://github.com/'+byId.get(id).repo+'/blob/HEAD/'+path+'#L'+line;
+    link.href='https://github.com/'+byId.get(id).repo+'/blob/HEAD/'+path+(line?'#L'+line:'');
     panel.append(link);
   }
   let last;
   for (const [a,b,kind,weight,detail,line,left,right] of [edge,...edge.proofs||[]]) {
     const x=byId.get(a).name, y=byId.get(b).name;
     const verb={
+      teaches:'teaches',explores:'explores',archived:'had a recorded connection to',
       depends:'declares a dependency on',optional:'can use an optional component from',
       imports:'imports code from',ref:'links to',uses:'uses',complements:'complements',
       evolved:'evolved from',extends:'extends',documented:'is documented in',
@@ -93,8 +94,11 @@ export function why(panel,edge,byId,el) {
       kind==='course' ? x+' links to '+y+' in the BMSTU course archive' :
       kind==='concept' ? x+' explores '+y :
       'E5 matched their descriptions'+(detail?' around '+detail:'');
-    const tag=kind==='tech'?({tree:'Repository file · '+edge.source[1],language:'GitHub language',import:'Code import',manifest:'Package manifest'})[edge.source[0]]:
-      edge.source?.[0]==='phrase'?'Shared phrase · E5':verb || kind==='course'?'Source-backed':kind==='similar'?'Inferred':kind==='domain'?'Handpicked':kind==='stack'?'Shared package':'Shared topic';
+    const [source,file]=edge.source||[];
+    const role=/^(pytest|Playwright|Vitest)$/.test(y)?'Testing':/^(Docker|Docker Compose|GitHub Actions)$/.test(y)?'Infrastructure':
+      y==='Vite'||/^(scripts|build)\//.test(file)?'Build':'Runtime';
+    const tag=kind==='tech'?role+' · '+({tree:'File',language:'GitHub language',import:'Code import',manifest:'Manifest',description:'Author description'})[source]:
+      kind==='concept'?({e:'TextRank + E5',a:'Curated',f:'Project files',s:'Technology',g:'GitHub topic',t:'Text match'})[source]:verb || kind==='course'?'Source-backed':kind==='similar'?'Inferred':kind==='domain'?'Handpicked':kind==='stack'?'Shared package':'Shared topic';
     if (last!==reason) panel.append(el('p',reason+'.'),el('small',tag+(['concept','tech'].includes(kind)?'':kind==='domain'?' · suggested reading':' · evidence '+weight+'/100')));
     last=reason;
     if (kind==='tech') proof(a,edge.source[1],edge.source[2]);

@@ -60,12 +60,15 @@ export async function readPublic(url, html = false) {
 const manifests = ['README.md','requirements.txt','scripts/atlas-requirements.txt','package.json','pyproject.toml','Cargo.toml','action.yml','action.yaml'];
 export function sourceFiles(paths) {
   const workflows = paths.filter(p=>/^\.github\/workflows\/[\w.-]+\.ya?ml$/.test(p)).sort().slice(0,12);
-  const safe = paths.filter(p=>/^(?:[\w-]+\/){0,4}[\w-]+\.(?:py|rs|js|mjs)$/.test(p) &&
+  const safe = paths.filter(p=>/^(?:[\w-]+\/){0,4}[\w-]+\.(?:py|rs|js|mjs|ts|tsx|jsx)$/.test(p) &&
     !/(^|\/)(?:vendor|build|dist|node_modules|tests?|examples?|migrations|target)\//i.test(p));
   const rank = p => (/^(main|cli|lib|index|service|app)\./.test(p.split('/').at(-1)) ? 0 : 10) + p.split('/').length;
   const code = safe.sort((a,b)=>rank(a)-rank(b) || a.localeCompare(b,'en')).slice(0,5);
+  const extra = paths.filter(p=>/^(?:[\w-]+\/){1,3}(?:package\.json|pyproject\.toml|Cargo\.toml|requirements\.txt|README\.md|overview\.md|architecture\.md)$/.test(p) &&
+    !/(^|\/)(?:vendor|build|dist|node_modules|tests?|examples?|migrations|target)\//i.test(p))
+    .sort().slice(0,5);
   const reports = paths.filter(p=>/^(?:lab_\d+\/report|8sem\/networks)\.md$/.test(p)).sort().slice(0,10);
-  return [...manifests.filter(p=>paths.includes(p)), ...workflows,...code,...reports];
+  return [...manifests.filter(p=>paths.includes(p)), ...workflows,...code,...reports,...extra];
 }
 
 export function isStub(paths) {

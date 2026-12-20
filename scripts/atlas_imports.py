@@ -4,9 +4,13 @@ from functools import lru_cache
 import re
 
 
-@lru_cache(maxsize=2)
-def parser(rust):
+@lru_cache(maxsize=4)
+def parser(rust, ts=''):
     import tree_sitter
+    if ts:
+        import tree_sitter_typescript as grammar
+        lang = grammar.language_tsx if ts == '.tsx' else grammar.language_typescript
+        return tree_sitter.Parser(tree_sitter.Language(lang()))
     if rust:
         import tree_sitter_rust as grammar
     else:
@@ -28,9 +32,10 @@ def imports(file, text):
                 yield 'pip:'+node.module.split('.')[0].replace('_','-').lower(), node.lineno
         return
     rust = file.endswith('.rs')
-    if not rust and not file.endswith(('.js','.mjs')):
+    if not rust and not file.endswith(('.js','.mjs','.ts','.tsx','.jsx')):
         return
-    queue = [parser(rust).parse(text.encode()).root_node]
+    ts = next((suffix for suffix in ('.ts','.tsx') if file.endswith(suffix)), '')
+    queue = [parser(rust,ts).parse(text.encode()).root_node]
     while queue:
         node = queue.pop()
         queue.extend(reversed(node.named_children))

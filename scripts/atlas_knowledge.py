@@ -1,5 +1,6 @@
 """Infer topics and explainable, bounded links from public project evidence."""
 from collections import Counter
+from atlas_signals import infer, discover, layout, hierarchy
 from atlas_imports import import_index
 from atlas_discovery import technologies, phrases, families, formats
 from html.parser import HTMLParser
@@ -63,6 +64,20 @@ def evidence(doc):
     title = clean(doc['name'] + ' ' + ' '.join(doc.get('topics', [])))
     intro = clean(' '.join([doc.get('copy', ''), doc.get('description',''), *page.parts]))[:750]
     body = clean(doc['files'].get('README.md','')[:6000])[:1200]
+    if len(intro)<100:
+        for file,parser in [('pyproject.toml',tomllib),('Cargo.toml',tomllib),('package.json',json)]:
+            try:
+                data=parser.loads(doc['files'][file])
+                description=data.get('project',data.get('package',data)).get('description')
+                if isinstance(description,str):
+                    intro+=' '+clean(description)[:180]
+            except (KeyError,TypeError,ValueError,AttributeError,RecursionError):
+                pass
+    if len(body)<200:
+        for file,text in sorted(doc['files'].items()):
+            if file.endswith(('/overview.md','/architecture.md','/README.md')):
+                body+=' '+clean(text[:500])[:200]
+                break
     return title, intro, body
 
 
@@ -137,6 +152,7 @@ def build(docs, similarity):
     texts = [re.sub(r'\b(?:axiom|labs?|bmstu|github|badges?|license)\b', '', '. '.join(f)) for f in fields]
     matrix = similarity(texts + ANCHORS)
     topics = {}
+    checks = []
     for i, doc in enumerate(docs):
         scores = list(matrix[i][len(docs):])
         # Curated projects also serve as labelled examples for new work.
@@ -144,7 +160,10 @@ def build(docs, similarity):
             label = exemplar.get('label')
             if j != i and not exemplar.get("stub") and label is not None and label < 7 and matrix[i][j] >= .45:
                 scores[label] = max(scores[label], float(matrix[i][j]) * .86)
-        topics[doc['id']] = doc['label'] if 'label' in doc else (7 if doc.get('stub') else classify(fields[i], scores))
+        predicted = 7 if doc.get('stub') else infer(doc, fields[i], scores, classify)
+        topics[doc['id']] = doc.get('label', predicted)
+        if 'label' in doc and not doc.get('stub'):
+            checks.append((doc['label'],predicted))
     stubs = [d['id'] for d in docs if d.get('stub')]
     active = [d for d in docs if d['id'] not in stubs]
     fields = [f for d,f in zip(docs,fields) if d['id'] not in stubs]
@@ -159,7 +178,9 @@ def build(docs, similarity):
     deps = [set().union(*(values for _,values in m.values())) for m in manifests]
     freq = Counter(dep for items in deps for dep in items)
     concepts = {k:v for k,v in memberships(docs, fields, CONCEPTS).items() if len(v)>1}
+    defined=set(concepts)
     discover_topics(concepts,docs)
+    tagged=sorted(set(concepts)-defined)
     signals = {d['id']:{c for c,ids in concepts.items() if d['id'] in ids} for d in docs}
     # Pre-filter candidate pairs before scanning individual reference lines.
     sources = [' '.join(t.lower() for f,t in d['files'].items()
@@ -226,6 +247,8 @@ def build(docs, similarity):
     selected = []
     for link in sorted(suggestions,key=lambda link:-link[3]):
         a,b = link[:2]
+        if link[2]=='stack' and link[4]=='albumentationsx' and link[5]=='pyproject.toml':
+            continue  # Already connected through the upstream library and the technology.
         if link[2]=='similar' and (integrations.intersection((a,b)) or
                                    consumers.get(a,set()) & consumers.get(b,set())):
             continue
@@ -246,24 +269,27 @@ def build(docs, similarity):
                 explicit.append(['ajpegli','google/jpegli','uses',97,'README.md',readme.count('\n',0,hit.start())+1])
     if 'Albumentations' in systems and any(e[1]=='albumentations-team/AlbumentationsX' for e in explicit):
         systems['Albumentations'].insert(0,'albumentations-team/AlbumentationsX')
-    tech = technologies(docs, imports, manifests, package_line)
+    tech = technologies(docs, imports, manifests, package_line, packages)
     # Keep enrichment out of the pair scorer: matching a runtime is not a relationship.
     for label, (ids,rule) in ENRICH.items():
         hits = memberships(docs,fields,{label:(ids,rule)}).get(label,[])
         members = list(dict.fromkeys(concepts.get(label,[])+hits))
         if len(members)>1:
             concepts[label]=members
-    # Promote narrow domain signals to concepts. Generic languages remain filters.
-    for tool, label in [('PyO3','Rust & Python'),('AlbumentationsX','Image augmentation'),
-                        ('OpenCV','Image processing'),('FastAPI','Web APIs'),('PyTorch','Deep learning')]:
-        ids=list(dict.fromkeys(concepts.get(label,[])+[r[0] for r in tech.get(tool,[])]))
-        if len(ids)>1:
-            concepts[label]=ids
+    origins=discover(docs,fields,concepts,{**CONCEPTS,**ENRICH},tech,tagged,imports)
     auto = phrases(docs,fields,concepts,similarity)
+    for label,ids in auto.items():
+        origins[label].update(dict.fromkeys(ids,'e'))
     families(concepts, systems, explicit+selected)
+    positions=layout(concepts,systems,explicit+selected)
+    provenance=[''.join(origins[label].get(key,'a') for key in ids) for label,ids in concepts.items()]
+    # A singleton suggestion would disappear without the curated members.
+    supported=sum(len(row.replace('a','')) for row in provenance if len(row.replace('a',''))>=2)
+    audit=[sum(a==b for a,b in checks),len(checks),supported,sum(map(len,provenance))]
     return {'topics':topics,'edges':explicit+selected,'proofs':proofs,'stubs':stubs,
             'tech':tech,'auto':auto,'formats':formats(docs,fields,topics),
-            'concepts':concepts,'systems':systems}
+            'concepts':concepts,'systems':systems,'evidence':provenance,'audit':audit,
+            'sections':hierarchy(concepts),'positions':positions}
 
 
 # Block weak shortcuts and false positives, but allow future explicit evidence.
@@ -285,6 +311,10 @@ def package_line(text, ecosystem, name):
     word = re.escape(name) if ecosystem!='pip' else r'[-_.]+'.join(map(re.escape,name.split('-')))
     section = ''
     for number,line in enumerate(text.splitlines(),1):
+        if ecosystem == 'npm':
+            if re.search(r'"'+word+r'"\s*:',line):
+                return number
+            continue
         if line.startswith('['):
             section = line.strip()
         if ecosystem=='pip' and section=='[project]' and re.match(r'^\s*(?:description|name|keywords|readme)\s*=',line):
@@ -333,6 +363,7 @@ def reference(src, target, manifest, deps, names, source):
         return
     for phrase, kind in [('evolved from|grew out of|successor to','evolved'), ('extends|extension of','extends'),
                          ('documented in|documentation in','documented'), ('inspired by|вдохновлён','inspired'),('implements?','implements'),
+                         (r'\bteaches\b|tutorial for','teaches'),(r'\bexplores\b|case study of','explores'),
                          ('part of','part'), (r'\buvx|install|dependency|dependencies|^run |using ','uses')]:
         match = edge(kind,97,file,r'(?:'+phrase+r').{0,170}'+url)
         if match:
@@ -375,7 +406,7 @@ CONCEPTS = {
     'Computer vision': ('bmstu_BGQW zebrate opencv_labs albu-mcp albu-tta',r'computer vision|deepfake|cyclegan'),
     'Developer productivity': ('lifeboat ignoreimpact herdr axiom',r'developer productivity|coding workflow'),
     'Rust & Python': ('',r'pyo3|rust bindings for python'),
-    'Data validation': ('shapewitness aqualisys',r'data validation|data quality'),
+    'Data validation': ('aqualisys',r'data validation|data quality'),
     'Text processing': ('clipy algo',r'text processing|word count'),
     'Programming exercises': ('algo geekbrains jun hw_golang trix web-dev',r'programming exercises|домашние задания курса'),
     'Agent collaboration': ('agents-forum agent-alibi herdr',r'multi agent collaboration|agent collaboration'),
@@ -394,7 +425,7 @@ ENRICH = {
     'Generative audio': ('anima-dao animo',r'text to speech|music generation'),
     'Schema inference': ('aif aif-core',r'schema inference|вывод схем'),
     'Image augmentation': ('',r'image augmentation|test time augmentation'),
-    'Space simulation': ('orbit astro-courier',r'orbital mechanics|space simulation'),
+    'Space & flight': ('orbit astro-courier',r'orbital mechanics|space simulation'),
     'Interactive storytelling': ('future parallel-worlds zero-corpus yu cha',r'interactive story|guided journeys'),
     'Multiplayer': ('agent-alibi agents-salvo',r'\bmultiplayer\b'),
     'Digital humanities': ('geniza parallel-worlds keys-214',r'manuscript fragments|digital humanities'),

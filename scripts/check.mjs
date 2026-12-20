@@ -41,14 +41,22 @@ for (const [a,b,kind,,file,line] of [...knowledge.edges,...knowledge.proofs]) {
   assert.ok(atlasIds.has(a) && atlasIds.has(b) && a!==b);
   if (!['stack','similar'].includes(kind)) {
     assert.ok(Number.isInteger(line) && line>0);
-    assert.ok(/^(?:(?:[\w-]+\/){0,4}[\w-]+\.(?:rs|js|mjs|py|md)|README\.md|pyproject\.toml|package\.json|Cargo\.toml|action\.ya?ml|\.github\/workflows\/[\w.-]+\.ya?ml)$/.test(file));
+    assert.ok(/^(?:(?:[\w-]+\/){0,4}[\w-]+\.(?:rs|js|mjs|py|md|ts|tsx|jsx)|README\.md|pyproject\.toml|package\.json|Cargo\.toml|action\.ya?ml|\.github\/workflows\/[\w.-]+\.ya?ml)$/.test(file));
   }
+}
+assert.equal(knowledge.sections.length,Object.keys(knowledge.concepts).length);
+for (const [i,ids] of Object.values(knowledge.concepts).entries()) {
+  assert.match(knowledge.evidence[i],/^[tfsgae]+$/);
+  assert.equal(knowledge.evidence[i].length,ids.length);
+}
+for (const point of Object.values(knowledge.positions)) {
+  assert.ok(point.length===2 && point.every(x=>Number.isInteger(x) && Math.abs(x)<=100));
 }
 for (const rows of Object.values(knowledge.tech)) {
   assert.equal(new Set(rows.map(r=>r[0])).size,rows.length);
   for (const [id,signal,file,line] of rows) {
     assert.ok(atlasIds.has(id) && !knowledge.stubs.includes(id));
-    assert.ok(['language','tree','manifest','import'].includes(signal));
+    assert.ok(['language','tree','manifest','import','description'].includes(signal));
     if (file) assert.ok(/^[\w./-]+$/.test(file) && !file.includes('..') && !file.startsWith('/'));
     if (signal==='import' || signal==='manifest') assert.ok(file && Number.isInteger(line) && line>0);
   }
@@ -61,7 +69,7 @@ for (const table of [knowledge.concepts,knowledge.systems]) {
 }
 for (const [a,b,kind,weight] of connections(atlas)) {
   assert.ok(atlasIds.has(a) && atlasIds.has(b) && a!==b);
-  assert.ok(['course','evolved','extends','documented','ref','imports','uses','optional','depends','domain','part','complements','implements','inspired','stack','similar'].includes(kind) && weight>0 && weight<=100);
+  assert.ok(['teaches','explores','course','evolved','extends','documented','ref','imports','uses','optional','depends','domain','part','complements','implements','inspired','stack','similar'].includes(kind) && weight>0 && weight<=100);
 }
 assert.deepEqual(owners, ['dKosarevsky','agent-axiom','Absolentia']);
 assert.ok(owners.every((_,i) => repos.some(([owner]) => owner === i)));
