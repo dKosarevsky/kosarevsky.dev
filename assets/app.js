@@ -12,6 +12,7 @@ let activeFilter = 'all';
 const reduced = matchMedia('(prefers-reduced-motion: reduce)');
 let motionEnabled = storage.get('kosarevsky-motion') !== 'off' && !reduced.matches;
 let multiverse;
+let atlas;
 
 const art = {
   aximo: '<div class="technical-art"><span class="technical-label">VOICE → TEXT</span><div class="signal-bars"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div><span class="technical-code">Rust / HTTP / WebSocket</span></div>',
@@ -110,6 +111,7 @@ function renderMotion() {
   $('#node-motion-label').textContent = motionEnabled ? 'Pause' : 'Resume';
   $('#node-motion-icon').textContent = motionEnabled ? 'Ⅱ' : '▷';
   multiverse?.setMotion(motionEnabled);
+  atlas?.setMotion(motionEnabled);
 }
 
 $$('[data-filter]').forEach((button) => {
@@ -164,3 +166,24 @@ renderProjects();
 renderMotion();
 updateProgress();
 multiverse = initMultiverse($('#multiverse'), { motion: motionEnabled });
+
+const mapHost = $('#atlas');
+async function loadAtlas() {
+  try {
+    const { initAtlas } = await import('./atlas.js');
+    atlas = initAtlas(mapHost, projects, motionEnabled);
+  } catch (error) {
+    console.error(error);
+    mapHost.querySelector('.atlas-stage').hidden = true;
+    $('#atlas-stats').textContent = 'Map unavailable. Explore the projects on GitHub.';
+  }
+}
+if ('IntersectionObserver' in window) {
+  const near = new IntersectionObserver(entries => {
+    if (entries.some(entry => entry.isIntersecting)) {
+      near.disconnect();
+      loadAtlas();
+    }
+  }, {rootMargin:'450px'});
+  near.observe(mapHost);
+} else loadAtlas();

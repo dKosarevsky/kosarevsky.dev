@@ -4,6 +4,8 @@ import { fileURLToPath } from 'node:url';
 import path from 'node:path';
 import { SourceTextModule } from 'node:vm';
 import { projects, filterProjects } from '../assets/projects.js';
+import { makeAtlas, groups, related } from '../assets/atlas-data.js';
+import { repos, owners } from '../assets/atlas-index.js';
 
 const root = fileURLToPath(new URL('../', import.meta.url));
 const read = (name) => readFile(path.join(root, name), 'utf8');
@@ -20,6 +22,39 @@ assert.deepEqual(projects.map((p) => p.id), ['chess', 'herdr', 'fortran', 'telep
 assert.match(html, /<sup>21<\/sup>/);
 assert.match(html, /id="project-count">21 PROJECTS</);
 assert.equal(new Set(projects.map((p) => p.id)).size, projects.length, 'Project IDs must be unique');
+const atlas = makeAtlas(projects);
+const atlasIds = new Set(atlas.map(n => n.id));
+assert.equal(atlasIds.size, atlas.length, 'Duplicate atlas node');
+assert.ok(related.flat().every(id => atlasIds.has(id)), 'Broken atlas connection');
+assert.deepEqual(owners.map((_, i) => repos.filter(([owner]) => owner === i).length), [60,30,7]);
+const links = new Set(atlas.flatMap(n => n.links.map(([,href]) => href)));
+for (const [owner, name, , fork] of repos) {
+  const node = atlas.find(n => n.id === name);
+  assert.equal(node.repo, owners[owner] + '/' + name);
+  assert.equal(node.kind === 'Fork', Boolean(fork));
+  assert.ok(links.has('https://github.com/' + node.repo));
+}
+for (const n of atlas) {
+  assert.ok(groups[n.group] && n.links.length, n.id);
+  if (n.parent) assert.ok(atlasIds.has(n.parent));
+  for (const [,href] of n.links) {
+    if (href.startsWith('#')) assert.equal(href, '#project-fortran');
+    else assert.equal(new URL(href).protocol, 'https:');
+  }
+}
+for (const p of projects) assert.ok(atlas.some(n => n.name === p.name), p.name);
+const domains = [...links].filter(href => href.startsWith('https:')).map(href => new URL(href).hostname);
+assert.deepEqual(domains.filter(host => host.endsWith('.kosarevsky.dev')).sort(),
+  'absolutkus auricoath blackhole chess fsp future geniza herdr legato orbit reliability search-arch td zero-corpus'.split(' ').map(s => s+'.kosarevsky.dev'));
+assert.equal(atlas.filter(n => n.kind === 'Gist').length, 4);
+assert.ok(atlas.filter(n => n.parent).every(n => n.kind === 'External activity'));
+assert.deepEqual(atlas.find(n => n.id === 'fortran').links.map(([,url]) => url), ['#project-fortran']);
+for (const href of links) {
+  if (/^https:\/\/github.com\/(agent-axiom|dKosarevsky|Absolentia)\//i.test(href)) {
+    assert.ok(repos.some(([i,name]) => href === 'https://github.com/'+owners[i]+'/'+name), 'Unexpected repository URL');
+  }
+}
+console.log('PASS: atlas topics, connections, public repositories, forks, gists and project domains.');
 for (const project of projects) {
   assert.ok(['tools', 'games', 'ai', 'research'].includes(project.category));
   assert.ok(!/hackathon/i.test(JSON.stringify(project)), 'Hackathon project detected');
