@@ -9,7 +9,7 @@ const palette=['#a6a5ff','#72e3fc','#ffaf72','#c8ff64','#66ebc0','#ff93ce','#ffd
 // Each project has one home on this overview. Additional memberships stay in the index.
 export function galaxies(graph,month) {
   const assigned=new Set(), homes=new Map(), sky=[];
-  const latest=month||graph.roots.reduce((m,n)=>n.role && n.dates?.[1]>m?n.dates[1]:m,'');
+  const latest=month||graph.roots.reduce((m,n)=>n.role?[m,n.dates?.[1]||'',n.dates?.[3]?.at(-1)||''].sort()[2]:m,'');
   function add(hub) {
     const children=hub.children.filter(n=>!assigned.has(n.id) && !n.stub);
     if (!children.length) return;
@@ -22,8 +22,9 @@ export function galaxies(graph,month) {
       homes.set(n.id,g);
       assigned.add(n.id);
       const activity=n.dates?.[2]?.[latest]||0;
+      const release=n.dates?.[3]?.includes(latest);
       const [x,y]=n.pos||g.center;
-      g.stars.push({n,key:seed(n.id),angle:Math.atan2(y-g.center[1],x-g.center[0]),born:!!latest && n.dates?.[0]===latest,power:Math.min(1,Math.log2(activity+1)/5)});
+      g.stars.push({n,key:seed(n.id),angle:Math.atan2(y-g.center[1],x-g.center[0]),release,born:!!latest && n.dates?.[0]===latest,power:Math.min(1,Math.log2(activity+1)/5)});
     }
     sky.push(g);
   }
@@ -59,7 +60,8 @@ export function galaxies(graph,month) {
     const reps=new Map();
     for (const n of c.children) {
       const g=homes.get(n.id), old=reps.get(g);
-      const score=rank.get(n.id+'|'+c.id)+(n.preview?3:0)-(n.role==='Design'?4:0);
+      if (!g) continue;
+      const score=rank.get(n.id+'|'+c.id)-(n.role==='Design'?4:0);
       if (!old || score>old.score || score===old.score && n.id<old.id) reps.set(g,{id:n.id,score});
     }
     const ids=[...reps.values()];
@@ -69,12 +71,19 @@ export function galaxies(graph,month) {
   graph.bridges=[];
   for (const [key,[a,b,choices]] of bridges) {
     const ranked=[...choices.values()].sort((x,y)=>y.score-x.score || x.label.localeCompare(y.label,'en'));
-    const labels=[...choices.keys()], strength=Math.min(1,(ranked[0].score+10*(labels.length-1))/100);
+    // Synonyms and repeated endpoints are one signal. A second path must supply two fresh witnesses.
+    const used=new Set();
+    let support=0;
+    for (const {path} of ranked) {
+      const x=path[0],y=path.at(-1);
+      if (!used.has(x) && !used.has(y)) { used.add(x);used.add(y);support++; }
+    }
+    const labels=[...choices.keys()], strength=Math.min(1,(ranked[0].score+10*(support-1))/100);
     graph.bridges.push([a,b,labels,ranked[0].path,strength,key]);
     a.portals.push([b,ranked,strength]);
     b.portals.push([a,ranked.map(r=>({...r,path:[...r.path].reverse()})),strength]);
   }
-  graph.bridges.sort((a,b)=>b[2].length-a[2].length || b[4]-a[4] || a[5].localeCompare(b[5],'en'));
+  graph.bridges.sort((a,b)=>b[4]-a[4] || a[5].localeCompare(b[5],'en'));
   for (const g of sky) g.portals.sort((a,b)=>b[2]-a[2] || a[0].id.localeCompare(b[0].id,'en'));
   for (const g of sky) {
     // Show intersections as an intermediate zoom level. Keep peer galaxies reachable.
@@ -143,9 +152,30 @@ export function createSky(canvas,select) {
     t+=dt; last=now;
     ctx.fillStyle='#050810';ctx.fillRect(0,0,w,h);
     hits=[];
+    const {sky,bridges}=graph, mobile=w<560;
+    const scale=Math.sqrt(17/Math.max(17,sky.length));
+    const cw=Math.min(w*(mobile?.31:.2),mobile?122:176)*scale,ch=(h-68)*(mobile?.17:.23)*scale;
+    const radius=Math.max(10,Math.min(cw*.5,ch*.59));
+    const positions=new Map();
+    for (const [i,g] of sky.entries()) {
+      const key=seed(g.id),depth=noise(key);
+      const pos=graph.web?.[g.id],d=mobile?2:0;
+      const u=pos?pos[d]/1000:.5+.44*Math.cos(i*2.4);
+      const v=pos?pos[d+1]/1000:.5+.44*Math.sin(i*2.4);
+      const x=cw*.5+u*(w-cw)+cw*Math.sin(turn+key+t*.09)*.026;
+      const y=(mobile?26:0)+ch*.48+v*(h-ch-(mobile?85:62))+ch*(Math.cos(key+t*.13)*.026+pitch*(depth-.5)*.14);
+      positions.set(g,{g,key,x,y,r:radius*(.67+.33*Math.min(1,Math.sqrt(g.children.length/8)))*(hot===g?1.15:1)});
+    }
+    const lens=!flight && positions.get(hot);
+    function bend(x,y) {
+      const dx=x-lens.x,dy=y-lens.y;
+      const k=.32*lens.r*lens.r/(dx*dx+dy*dy+lens.r*lens.r*.18);
+      return [x+dx*k,y+dy*k];
+    }
     for (let i=0;i<520;i++) {
       const z=noise(i+123);
-      const x=((noise(i)+turn*z*.08)%1+1)%1*w,y=noise(i+79)*h+pitch*z*20;
+      let x=((noise(i)+turn*z*.08)%1+1)%1*w,y=noise(i+79)*h+pitch*z*20;
+      if (lens) [x,y]=bend(x,y);
       ctx.fillStyle=i%4?'#9cb6f9':'#fff';
       ctx.globalAlpha=.08+.45*z+.07*Math.cos(t+i);
       ctx.fillRect(x,y,.4+z,.4+z);
@@ -156,19 +186,6 @@ export function createSky(canvas,select) {
       if (flight?.playing && moving) request();
       return;
     }
-    const {sky,bridges}=graph;
-    const cols=clamp(Math.round(Math.sqrt(sky.length*w/h*.86)),w<440?2:3,Math.max(3,Math.floor(w/138)));
-    const rows=Math.ceil(sky.length/cols)||1;
-    const cw=w/cols,ch=(h-86)/rows;
-    const radius=Math.max(9,Math.min(cw*.46,ch*.58));
-    const positions=new Map();
-    for (const [i,g] of sky.entries()) {
-      const key=seed(g.id),depth=noise(key);
-      const x=cw*((i%cols)+.5+(cols-Math.min(cols,sky.length-Math.floor(i/cols)*cols))/2)
-        +cw*(Math.sin(turn+key+t*.09)*.055+(noise(key+1)-.5)*.12);
-      const y=31+ch*(Math.floor(i/cols)+.44+Math.cos(key+t*.13)*.047+pitch*(depth-.5)*.2);
-      positions.set(g,{g,key,x,y,r:radius*(.68+.32*Math.min(1,Math.sqrt(g.children.length/8)))*(hot===g?1.14:1)});
-    }
     const age=Math.min(1,(t-started)*2);
     for (const [a,b,,,strength,key] of bridges) {
       const fresh=graph.newArcs?.has(key) && age<1;
@@ -177,7 +194,12 @@ export function createSky(canvas,select) {
       const p=positions.get(a),q=positions.get(b);
       const active=hot===a||hot===b;
       ctx.strokeStyle=fresh?'#eaffbd':a.color+(active?'c0':hot?'09':strength>.8?'70':strength>=.64?'42':'27');
-      const mx=(p.x+q.x)*.5+(p.y-q.y)*.17,my=(p.y+q.y)*.5+(q.x-p.x)*.17;
+      let mx=(p.x+q.x)*.5+(p.y-q.y)*.14,my=(p.y+q.y)*.5+(q.x-p.x)*.14;
+      if (lens) [mx,my]=bend(mx,my);
+      if (active || !hot && strength>.5) {
+        ctx.save();ctx.lineWidth=active?9:5;ctx.globalAlpha=.10;
+        ctx.beginPath();ctx.moveTo(p.x,p.y);ctx.quadraticCurveTo(mx,my,q.x,q.y);ctx.stroke();ctx.restore();
+      }
       ctx.beginPath();ctx.moveTo(p.x,p.y);ctx.quadraticCurveTo(mx,my,q.x,q.y);ctx.stroke();
       ctx.setLineDash([]);
       const f=(noise(p.key+q.key)+t*(.06+.08*strength))%1,u=1-f;
@@ -187,7 +209,7 @@ export function createSky(canvas,select) {
         ctx.beginPath();ctx.ellipse(x,y,7,3,t*1.3+q.key,0,tau);
         ctx.fillStyle='#040811';ctx.fill();ctx.stroke();
       }
-      if (active || strength>=.64) light(u*u*p.x+2*u*f*mx+f*f*q.x,u*u*p.y+2*u*f*my+f*f*q.y,active?8:5*strength,a.color);
+      if (active || !hot) light(u*u*p.x+2*u*f*mx+f*f*q.x,u*u*p.y+2*u*f*my+f*f*q.y,active?10:3+4*strength,a.color);
     }
     for (const {g,x,y,key,r} of positions.values()) {
       if (layers.size>36) layers.delete(layers.keys().next().value);
@@ -202,19 +224,35 @@ export function createSky(canvas,select) {
       ctx.rotate(t*.065+turn);
       ctx.drawImage(layers.get(g.id),-r,-r,2*r,2*r);
       light(0,0,r*.52,g.color,.65);
-      for (const {key:k,power,born,angle} of g.stars) {
+      for (const {key:k,power,born,release,angle} of g.stars) {
         const a=angle+noise(k+315)*.6+t*.12,d=r*(.19+.62*noise(k));
         const sx=Math.cos(a)*d,sy=Math.sin(a)*d;
         ctx.save();ctx.translate(sx,sy);ctx.rotate(-t*.065-turn);ctx.scale(1,1.7);
-        star(0,0,1.35+power+(born?1:0),g.color,power,born);
+        star(0,0,1.1+power+(born?1.3:0),g.color,power,born);
+        if (release || born) {
+          const wave=(t*.44+noise(k))%1;
+          ctx.strokeStyle=release?'#d9ff9e':g.color;ctx.globalAlpha=1-wave;
+          ctx.beginPath();ctx.arc(0,0,3+wave*r*.43,0,tau);ctx.stroke();
+        }
         ctx.restore();
       }
       ctx.restore();
+      if (g===hot) {
+        ctx.save();ctx.translate(x,y);ctx.rotate(-.35);
+        light(0,0,r*.8,g.color);
+        ctx.fillStyle='#02030a';ctx.strokeStyle='#fff';ctx.lineWidth=1;
+        ctx.beginPath();ctx.arc(0,0,r*.21,0,tau);ctx.fill();ctx.stroke();
+        for(let j=0;j<6;j++) {
+          ctx.strokeStyle=j===0?'#fff':g.color;ctx.globalAlpha=1-j*.15;
+          ctx.beginPath();ctx.ellipse(0,0,r*(.52+j*.05),r*(.09+j*.011),0,t+j,t+j+4.8);ctx.stroke();
+        }
+        ctx.restore();
+      }
       const size=w<550?10:12;
       ctx.font='550 '+size+'px system-ui';
       ctx.textBaseline='middle';ctx.textAlign='center';
       const width=Math.min(cw-3,ctx.measureText(g.name).width+16);
-      const top=y+Math.min(ch*.31,r*.61)-4;
+      const top=y+Math.min(ch*.31,r*.61)-3;
       const left=clamp(x-width/2,1,w-width-1);
       ctx.fillStyle='#060b15e6';ctx.beginPath();ctx.roundRect(left,top,width,21,6);ctx.fill();
       ctx.fillStyle=hot===g?'#fff':g.color;ctx.fillText(g.name,left+width/2,top+10.5,width-9);

@@ -88,12 +88,9 @@ let citations;
 export async function why(panel,edge,byId,el) {
   let data;
   const [from,to,type]=edge;
-  if (edge.digest && !['domain','concept','similar','archived'].includes(type)) {
+  if (edge.digest && !['domain','similar','archived'].includes(type)) {
     try {
-      citations ||= fetch(new URL('./evidence.json',import.meta.url)).then(r=>r.json());
-      const [digest,body]=await citations;
-      if (digest!==edge.digest) throw Error();
-      data=body;
+      data=await sources(edge.digest);
       edge.proofs=data.proofs.filter(([a,b])=>a===from&&b===to || a===to&&b===from);
       if (type==='tech') edge.source=data.tech[byId.get(to).name][edge.slot];
     } catch {
@@ -104,18 +101,13 @@ export async function why(panel,edge,byId,el) {
   }
   if (edge.cut) panel.append(el('p','Without this idea, the map splits into separate groups unless you include technology links.'));
 
-  function proof(id,path,line) {
-    if (!path || !byId.get(id)?.repo) return;
-    const link=el('a',byId.get(id).name+' · '+path+(line?' L'+line:'')+' ↗');
-    link.target='_blank'; link.rel='noopener noreferrer';
-    link.href='https://github.com/'+byId.get(id).repo+'/blob/'+(data?.revisions[id]||'HEAD')+'/'+path+(line?'#L'+line:'');
-    panel.append(link);
-  }
+  const proof=(id,file,line)=>cite(panel,el,byId.get(id),data,file,line);
+  if (edge.observed) panel.append(el('small','Link recorded · '+edge.observed));
   let last;
   for (const [a,b,kind,weight,detail,line,left,right] of [edge,...edge.proofs||[]]) {
     const x=byId.get(a).name, y=byId.get(b).name;
     const verb={
-      evaluates:'evaluates', demonstrates:'demonstrates', competes:'competes with', 'shares-domain':'shares a domain with',
+      verifies:'verifies',experiment:'experiments with',evaluates:'evaluates', demonstrates:'demonstrates', competes:'competes with', 'shares-domain':'shares a domain with',
       teaches:'teaches',explores:'explores',archived:'had a recorded connection to',
       depends:'declares a dependency on',optional:'can use an optional component from',
       imports:'imports code from',ref:'links to',uses:'uses',complements:'complements',
@@ -125,19 +117,139 @@ export async function why(panel,edge,byId,el) {
     const reason=verb ? x+' '+verb+' '+y :
       kind==='stack' ? 'Both projects list '+detail+' as a dependency' :
       kind==='domain' ? 'I paired these projects around a shared idea — '+detail :
-      kind==='tech' ? x+' uses '+y :
+      kind==='tech' ? x+' · '+y :
       kind==='course' ? x+' links to '+y+' in the BMSTU course archive' :
       kind==='concept' ? x+' explores '+y :
       'E5 matched their descriptions'+(detail?' around '+detail:'');
     const [source,file]=edge.source||[];
-    const role=/^(scripts|build)\//.test(file)?'Build':/^(pytest|Playwright|Vitest)$/.test(y)?'Testing':/^(Docker|Docker Compose|GitHub Actions)$/.test(y)?'Infrastructure':
-      y==='Vite'?'Build':byId.get(a).role==='Coursework'?'Learning':source==='import'?'Code':source==='manifest'?'Dependency':'Project';
-    const tag=kind==='tech'?role+' · '+({tree:'File',language:'GitHub language',import:'Code import',manifest:'Manifest',description:'Author description'})[source]:
-      kind==='concept'?({e:'TextRank + E5',a:'Curated',f:'Project files',s:'Technology',g:'GitHub topic',t:'Text match'})[source]:verb || kind==='course'?'Source-backed':kind==='similar'?'Inferred':kind==='domain'?'Handpicked':kind==='stack'?'Shared package':'Shared topic';
+    const role=data?.detail?.roles[y]?.[edge.slot]||'Project';
+    const hit=data?.detail?.features[a]?.[y];
+    const tag=kind==='tech'?role+' · '+({test:'Test import',tree:'File',language:'GitHub language',import:'Code import',manifest:'Manifest',description:'Author description'})[source]:
+      kind==='concept'?hit?.[2]||origin(source):verb || kind==='course'?'Source-backed':kind==='similar'?'Inferred':kind==='domain'?'Handpicked':kind==='stack'?'Shared package':'Shared topic';
     if (last!==reason) panel.append(el('p',reason+'.'),el('small',tag+(['concept','tech'].includes(kind)?'':kind==='domain'?' · suggested reading':' · evidence '+weight+'/100')));
     last=reason;
-    if (kind==='tech') proof(a,edge.source[1],edge.source[2]);
+    if (kind==='concept' && hit) proof(a,...hit);
+    else if (kind==='tech') proof(a,edge.source[1],edge.source[2]);
     else if (kind==='stack') { proof(a,line,left); proof(b,line,right); }
     else if ((verb && kind!=='archived') || kind==='course') proof(a,detail,line);
   }
+}
+
+// Editorial questions set the endpoints. Compute every hop from the visible slice.
+const guides={
+  theory:['agent-arch','agent-anvil-action','Follow an idea from a book into automated checks.'],
+  voice:['animo','aximo-voice','From a speech synthesis design to a working voice interface.'],
+  horizon:['blackhole','astro-courier','See how orbital physics turns into a game.'],
+  art:['agent-patterns-site','agent-alibi','Trace agent design through evaluation and into play.'],
+  school:['iu7','albumentations-team/AlbumentationsX','Follow vision coursework into an open source library.'],
+};
+export function expedition(graph,kind) {
+  if (!Object.hasOwn(guides,kind)) return;
+  const [a,b,story]=guides[kind];
+  return {path:route(graph.edges.filter(e=>e[2]!=='tech'),a,b),story};
+}
+
+const tokenize=s=>s.toLowerCase().replace(/\b(?:llms?|large language models?)\b/g,'language models')
+  .replace(/\b(?:cv|vision systems)\b/g,'computer vision').replace(/\b(?:stt|speech.to.text)\b/g,'speech recognition')
+  .replace(/\b(?:people|players?)\b/g,'human').replace(/\b(?:jsonl|ndjson)\b/g,'json lines')
+  .replace(/\b(?:testing agents|agent testing|agent evals?)\b/g,'agent evaluation')
+  .split(/[^\p{L}\p{N}+#]+/u).map(w=>w.replace(/s$/,'')).filter(w=>w.length>1 &&
+    !'show me what that the an is are how can where my with and between interact work find project in to about connected connect using from real'.split(' ').includes(w));
+
+// Query the concept and project postings locally. A suggested walk always has real edges.
+export function ask(graph,q) {
+  const terms=[...new Set(tokenize(q))], rooms=[...graph.concepts,...graph.tech];
+  const named=rooms.filter(h=>tokenize(h.name).every(w=>terms.includes(w)))
+    .sort((a,b)=>q.indexOf(a.name.toLowerCase())-q.indexOf(b.name.toLowerCase()));
+  const paths=graph.edges.filter(e=>e[2]!=='tech');
+  let walk=[];
+  if (named.length>=2 && /connect|between|link/.test(q)) walk=route(graph.edges,named[0].id,named[1].id);
+  if (terms.includes('book') && terms.some(t=>['software','code','implementation'].includes(t))) {
+    const books=graph.roots.filter(n=>n.role==='Book');
+    walk=books.flatMap(b=>[...routesFrom(paths,b.id).values()])
+      .filter(p=>p.length>1 && graph.byId.get(p.at(-1)).repo && graph.byId.get(p.at(-1)).role==='Project')
+      .sort((a,b)=>a.length-b.length)[0]||[];
+  }
+  const results=[];
+  for (const n of graph.roots) {
+    if (!n.role) continue;
+    const direct=new Set(tokenize(n.search||n.name)), extra=new Set();
+    for (const h of rooms) if (h.children.includes(n)) {
+      for (const w of tokenize(h.name)) extra.add(w);
+      if (h.name==='Agent games') extra.add('human');
+    }
+    const hits=terms.filter(t=>direct.has(t)||extra.has(t));
+    if (hits.length && hits.length>=Math.ceil(terms.length*.65) && (!terms.includes('human')||hits.includes('human')))
+      results.push([n,hits.reduce((s,t)=>s+(direct.has(t)?3:2),0)]);
+  }
+  if (walk.length) return {walk,items:walk.map(id=>graph.byId.get(id))};
+  return {walk,items:[...named,...results.sort((a,b)=>b[1]-a[1]).map(([n])=>n)]};
+}
+
+async function sources(key) {
+  citations ||= fetch(new URL('./evidence.bin',import.meta.url)).then(r=>
+    new Response(r.body.pipeThrough(new DecompressionStream('gzip'))).json());
+  const [digest,data]=await citations;
+  if (digest!==key) throw Error();
+  return data;
+}
+
+function cite(panel,el,n,data,file,line) {
+  if (!file || !n.repo) return;
+  const link=el('a',n.name+' · '+file+(line?' L'+line:'')+' ↗');
+  link.target='_blank'; link.rel='noopener noreferrer';
+  link.href='https://github.com/'+n.repo+'/blob/'+(data?.revisions[n.id]||'HEAD')+'/'+file+(line?'#L'+line:'');
+  panel.append(link);
+}
+
+export async function evolution(box,graph,hub,el,row,select,animate,month) {
+  const ordered=[...hub.children].sort((a,b)=>(a.dates?.[0]||'z').localeCompare(b.dates?.[0]||'z'));
+  const [base,exceptions={}]=graph.seen||[];
+  box.append(el('p','Ordered by repository creation. Seen dates record when the atlas first observed this idea in each project.'));
+  let data;
+  try { data=await sources(graph.digest); }
+  catch { citations=null;box.append(el('p','Sources unavailable.')); }
+  const parents=data?.detail?.parents||{};
+  for (const h of graph.concepts) {
+    if (parents[hub.name]===h.name || parents[h.name]===hub.name)
+      box.append(row(h,parents[h.name]===hub.name?'Narrower idea':'Broader idea'));
+  }
+  const play=el('button','Trace idea →','atlas-more');
+  box.append(play);
+  const buttons=ordered.map(n=>{
+    const first=exceptions[hub.name+'|'+n.id]||base;
+    const date=n.dates?.[0]||'Undated';
+    const btn=row(n,date+(first && (!month || first<=month)?' · Seen '+first:''));
+    box.append(btn);
+    const hit=data?.detail?.features[n.id]?.[hub.name];
+    const edge=graph.edges.find(e=>e[0]===n.id && e[1]===hub.id);
+    box.append(el('small',hit?.[2]||origin(edge?.source?.[0])));
+    if (hit) cite(box,el,n,data,...hit);
+    else if (n.links.length) {
+      const link=el('a','View project ↗');link.href=n.links[0][1];box.append(link);
+    }
+    return btn;
+  });
+  let i=0;
+  play.onclick=()=>animate(()=>{
+    buttons.forEach((b,j)=>b.classList.toggle('atlas-lit',i===j));
+    select(ordered[i]);
+    play.textContent=(i+1)+' / '+ordered.length+' · '+ordered[i].name+' →';
+    i=(i+1)%ordered.length;
+    return i!==0 && box.open;
+  });
+}
+
+const origin=s=>({e:'TextRank + E5',a:'Curated',f:'Project files',s:'Technology',g:'GitHub topic',t:'Text match'})[s]||'Project';
+
+export async function signals(box,el,node,digest) {
+  try {
+    const data=await sources(digest);
+    const rows=Object.entries(data.detail?.features[node.id]||{});
+    if (!rows.length) box.append(el('p','No matching signals in the files sampled.'));
+    for (const [name,[file,line,kind]] of rows) {
+      box.append(el('p',kind+' · '+name));
+      cite(box,el,node,data,file,line);
+    }
+  } catch { citations=null;box.append(el('p','Sources unavailable.')); }
 }

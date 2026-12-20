@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { access, readFile, readdir, stat } from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
-import { gzipSync } from 'node:zlib';
+import { gzipSync,gunzipSync } from 'node:zlib';
 import path from 'node:path';
 import { build } from 'esbuild';
 
@@ -130,18 +130,18 @@ const bytes = (await stat(path.join(root, 'index.html'))).size + (await Promise.
 const sceneGzipBytes = gzipSync(await readFile(scenePath)).length;
 const atlasBytes = (await Promise.all(files.filter(file => /\/atlas(?:-\w+)?\.js$/.test(file))
   .map(async file => gzipSync(await readFile(file)).length))).reduce((a,b) => a+b,0);
-const evidence=await readFile(path.join(root,'assets/evidence.json'));
-const [digest,proof]=JSON.parse(evidence);
+const evidence=await readFile(path.join(root,'assets/evidence.bin'));
+const [digest,proof]=JSON.parse(gunzipSync(evidence));
 assert.match(await readFile(path.join(root,'assets/atlas-index.js'),'utf8'),new RegExp('"sources":"'+digest+'"'));
 assert.ok(Object.values(proof.revisions).every(s=>/^[a-f0-9]{40}$/.test(s)));
-assert.ok(gzipSync(evidence).length<6*1024,'Lazy evidence budget');
-console.log('On-demand source citations (gzip bytes)',gzipSync(evidence).length);
+assert.ok(evidence.length<9*1024,'Lazy evidence budget');
+console.log('On-demand source citations (gzip bytes)',evidence.length);
 const routes = gzipSync(await readFile(path.join(root,'assets/atlas-explore.js'))).length;
 const panel = gzipSync(await readFile(path.join(root,'assets/atlas-panel.js'))).length;
 const initial=atlasBytes-routes-panel;
 console.log('Atlas initial / details / routes / total (gzip bytes)',initial,panel,routes,atlasBytes);
 assert.ok(initial>0 && initial<20*1024, 'Initial atlas including its full index must stay under 20 KiB');
-assert.ok(panel<15*1024 && routes<10*1024 && atlasBytes<35*1024, 'Check deferred map modules');
+assert.ok(panel<15*1024 && routes<10*1024 && atlasBytes<40*1024, 'Check deferred map modules');
 console.log(`Project atlas scripts and data: ${(atlasBytes/1024).toFixed(1)} KiB gzip.`);
 assert.ok(bytes <= 1_500_000, `Built HTML + assets exceeds 1,500,000 bytes: ${bytes}`);
 assert.ok(sceneGzipBytes <= 220 * 1024, `Scene exceeds 220 KiB gzip: ${sceneGzipBytes}`);

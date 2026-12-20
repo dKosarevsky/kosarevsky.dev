@@ -316,3 +316,53 @@ test('source detail is deferred, ordered by technology membership and revision b
   }
   assert.notEqual(index,pack('b'.repeat(40)).index);
 });
+
+import {observations,releases} from './sync-atlas.mjs';
+import {ask,expedition} from '../assets/atlas-explore.js';
+import {web} from './atlas-web.mjs';
+
+test('keep first observed months and original blind predictions only for public repositories',()=>{
+  const docs=[{id:'repo:o/a',repo:'o/a'}];
+  const k={topics:{'repo:o/a':1},raw:{'o/a':2},concepts:{A:['x']}};
+  observations(null,k,docs,'2026-02');
+  const next={concepts:{A:['x','y']}};
+  observations(k,next,[{id:'a',repo:'o/a',label:3}],'2026-03');
+  assert.deepEqual(next.seen,['2026-02',{'A|y':'2026-03'}]);
+  assert.deepEqual(next.predictions,{'o/a':['2026-02',2,1]});
+  const removed={concepts:{}};
+  observations(next,removed,[],'2026-04');
+  assert.deepEqual(removed.predictions,{});
+  assert.deepEqual(removed.seen,['2026-02',{}]);
+  const r={published_at:'2026-01-02'};
+  assert.deepEqual(releases('2025-10',[r,r,{...r,published_at:'2026-02-10',draft:true},
+    {published_at:'2026-03-12',prerelease:true},{published_at:null}]),['2026-01']);
+});
+
+test('expeditions and question answers use the selected graph only',()=>{
+  const nodes=makeAtlas(projects);
+  const graph=snapshot(nodes);
+  for (const key of ['theory','voice','art','school','horizon']) {
+    assert(validWalk(graph.edges,expedition(graph,key).path));
+    assert.deepEqual(expedition(snapshot(nodes,'2010-01'),key).path,[]);
+  }
+  const {walk}=ask(graph,'what connects computer vision and agent evaluation?');
+  assert(validWalk(graph.edges,walk));
+  assert(walk.includes('albu-mcp'));
+  assert(validWalk(graph.edges,ask(graph,'how are my books connected to real software?').walk));
+  const items=ask(graph,'show me projects where ai agents interact with humans').items;
+  assert(items.some(n=>n.id==='agent-alibi'));
+  assert.deepEqual(ask(graph,'xzqwf').items,[]);
+});
+
+test('precomputed map covers every galaxy and ignores image availability',()=>{
+  const nodes=makeAtlas(projects);
+  const k=web(knowledge);
+  const paths=()=>galaxies(snapshot(nodes)).bridges.map(([a,b,,path,score])=>[a.id,b.id,path,score]);
+  const before=paths();
+  for (const n of nodes) n.preview=!n.preview;
+  assert.deepEqual(paths(),before);
+  for(const h of galaxies(snapshot(nodes)).sky) {
+    assert.equal(k[h.id].length,4);
+    assert(k[h.id].every(v=>v>=0 && v<=1000));
+  }
+});

@@ -1,6 +1,7 @@
 import { writeFile, appendFile } from 'node:fs/promises';
 import { execFileSync } from 'node:child_process';
 import { delivery } from './atlas-delivery.mjs';
+import { paths as curated } from '../assets/atlas-data.js';
 import { collect } from './atlas-sources.mjs';
 import { pathToFileURL } from 'node:url';
 import { setTimeout as delay } from 'node:timers/promises';
@@ -111,6 +112,34 @@ function months(created, updated) {
   const month = value => /^\d{4}-(0[1-9]|1[0-2])-/.test(value) ? value.slice(0,7) : '';
   const start = month(created), last = month(updated);
   return start ? [start,last >= start ? last : ''] : [];
+}
+
+export function releases(start,rows) {
+  return Object.keys(activityMonths(start,rows.filter(r=>!r.draft && !r.prerelease).map(r=>r.published_at))).sort();
+}
+
+// Keep first observations separate from reconstructed repository creation dates.
+// Sparse exceptions keep the common initial observation month cheap to transmit.
+export function observations(old,k,docs,month) {
+  const valid=s=>typeof s==='string' && /^\d{4}-(0[1-9]|1[0-2])$/.test(s) && s<=month;
+  const [start,changes={}]=old?.seen||[];
+  const base=valid(start)?start:month;
+  const extra={};
+  for (const [label,ids] of Object.entries(k.concepts)) for (const id of ids) {
+    const key=label+'|'+id;
+    const first=valid(start) && old.concepts[label]?.includes(id)?(valid(changes[key])?changes[key]:base):month;
+    if (first!==base) extra[key]=first;
+  }
+  k.seen=[base,extra];
+  k.predictions={};
+  for (const {repo,id,stub} of docs) {
+    if (!repo || stub) continue;
+    const record=old?.predictions?.[repo];
+    if (Array.isArray(record) && record.length===3 && valid(record[0]) &&
+        record.slice(1).every(n=>Number.isInteger(n)&&n>=0&&n<=7)) k.predictions[repo]=record;
+    else if (Object.hasOwn(k.raw||{},repo)) k.predictions[repo]=[month,k.raw[repo],k.topics[id]];
+  }
+  delete k.raw;
 }
 
 export function activityMonths(start, commits) {
@@ -259,12 +288,14 @@ async function main() {
     if (tree.tree.length) {
       const i = data.repos.findIndex(([owner,name])=>owners[owner]+'/'+name===repo);
       const counts = activityMonths(data.dates[i][0],commits.map(c=>c.commit?.committer?.date));
-      if (Object.keys(counts).length) data.dates[i].push(counts);
+      const published=releases(data.dates[i][0],await request(github+'/repos/'+repo+'/releases?per_page=30',GITHUB_TOKEN));
+      if (published.length || Object.keys(counts).length) data.dates[i].push(counts);
+      if (published.length) data.dates[i].push(published);
     }
     return {sha,paths:tree.tree.filter(f=>f.type==='blob').map(f=>f.path)};
   }
   const documents = await collect(data,metadata,undefined,GITHUB_TOKEN ? inventory : undefined);
-  data.knowledge = JSON.parse(execFileSync('python3', ['-B','scripts/atlas-model.py'], {
+  data.knowledge = JSON.parse(execFileSync('python3', ['-B','scripts/atlas-model.py',JSON.stringify(curated)], {
     input: JSON.stringify(documents), encoding:'utf8', timeout:120000,
     env: {PATH: process.env.PATH, LD_LIBRARY_PATH: process.env.LD_LIBRARY_PATH, ATLAS_MODEL: process.env.ATLAS_MODEL || 'qa/semantic/e5'},
   }));
@@ -284,6 +315,9 @@ async function main() {
     baseline=JSON.parse(/^export const knowledge = (.*);$/m.exec(previous)[1]);
     data.knowledge.history=history(baseline,data.knowledge,new Date().toISOString().slice(0,7));
   }
+  observations(baseline,data.knowledge,documents,new Date().toISOString().slice(0,7));
+  const reviewed=documents.filter(d=>d.label!=null && data.knowledge.predictions[d.repo]);
+  console.log('First predictions now reviewed',reviewed.length,'correct',reviewed.filter(d=>data.knowledge.predictions[d.repo][2]===d.label).length);
   const source = serialize(data);
   if (process.argv.includes('--dry-run')) return;
   await writeFile(new URL('../assets/atlas-index.js',import.meta.url),source);

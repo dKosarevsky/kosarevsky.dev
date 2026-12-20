@@ -19,7 +19,7 @@ export function flight(path,explain,edgeFor,ui,onExit,enabled) {
     prev.disabled=i===0;
     next.textContent=i===end?'Finish':'Next →';
     caption.textContent=(i+1)+' / '+path.length+'   '+path[i].name;
-    detail.textContent=i?path[i-1].name+' · '+explain(edgeFor(path[i-1],path[i]),path[i-1].id):'Departure · '+path[0].name+' → '+path[end].name;
+    detail.textContent=i?path[i-1].name+' · '+explain(edgeFor(path[i-1],path[i]),path[i-1].id):ui.storyline||'Departure · '+path[0].name+' → '+path[end].name;
     cloud=null;
   }
   function state() {

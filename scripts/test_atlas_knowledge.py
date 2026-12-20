@@ -270,3 +270,42 @@ const ignored = "import foo from 'bar'";""", [('npm:@org/tool',1),('npm:lib',2)]
                  doc('beta',description='An agents forum with collaborative projects.')],matrix)
         self.assertIn('Agent environments',k['cuts'])
         self.assertNotIn('Agent collaboration',k['concepts'])
+
+
+class IntelligenceTest(unittest.TestCase):
+    def test_structural_matches_and_test_isolation(self):
+        from atlas_intelligence import enrich
+        a=doc('a')
+        a['files']={'main.py':'class MonteCarlo:\n    pass\n@app.post("/x")\ndef run(): pass'}
+        a['samples']={'tests/test_voice.py':'import pytest\ndef test_speech_to_text(): pass'}
+        b=doc('b')
+        b['files']={'main.ts':'function monteCarlo() {}'}
+        concepts,tech={},{}
+        detail=enrich([a,b],concepts,{},tech)
+        self.assertEqual(concepts,{'Monte Carlo':['a','b']})
+        self.assertEqual(detail['roles']['pytest'],['Test'])
+        self.assertEqual(detail['features']['a']['API route'][1],3)
+        self.assertEqual(detail['features']['a']['Speech recognition'][2],'Verification')
+        self.assertNotIn('speech_to_text',json.dumps(detail))
+
+    def test_multiple_signals_for_new_ecosystems(self):
+        from atlas_intelligence import infer_families
+        docs=[doc('a',repo='o/river'),doc('b',repo='o/river-cli')]
+        systems={}
+        infer_families(systems,{'Water':['a','b']},[['a','b','similar']],docs)
+        self.assertFalse(systems)
+        infer_families(systems,{'Water':['a','b']},[['b','a','imports']],docs)
+        self.assertEqual(systems,{'River':['a','b']})
+
+    def test_real_crossing_and_editorial_bypass(self):
+        docs=[doc('a'),doc('b')]
+        docs[0]['files']={'main.js':'const x = new WebSocket(url);'}
+        docs[1]['files']={'README.md':'Streams audio over WebSocket.'}
+        self.assertIn('WebSocket streaming',build(docs,matrix)['cuts'])
+        self.assertNotIn('WebSocket streaming',build(docs,matrix,[['a','b','Curated']])['cuts'])
+
+    def test_relation_verbs_use_directional_evidence(self):
+        for verb,kind in [('verifies','verifies'),('experiments with','experiment')]:
+            a=doc('a')
+            a['files']={'README.md':verb+' https://github.com/org/b'}
+            self.assertEqual(build([a,doc('b',repo='org/b')],matrix)['edges'][0][:3],['a','b',kind])

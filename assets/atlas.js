@@ -15,14 +15,14 @@ export function initAtlas(host,projects,motion) {
   const domains=new Set(roots.flatMap(n=>n.links.map(([l])=>l)).filter(l=>l.endsWith('.kosarevsky.dev')));
   $('#atlas-stats').textContent=roots.filter(n=>n.repo).length+' repositories  /  '+domains.size+' subdomains  /  '+graph.count+' connections';
   const range=$('input[type=range]');
-  const months=[...new Set([...graph.changes.map(row=>row[0]),...all.flatMap(({dates:[start,end,counts={}]=[]})=>[start,end,...Object.keys(counts)]).filter(Boolean)])].sort();
+  const months=[...new Set([...graph.changes.map(row=>row[0]),...all.flatMap(({dates:[start,end,counts={},releases=[]]=[]})=>[start,end,...Object.keys(counts),...releases]).filter(Boolean)])].sort();
   range.max=String(months.length);
   range.value=range.max;
   const input=$('input[type=search]');
   for (const field of host.querySelectorAll('.atlas-tools,.atlas-trails,.atlas-index label')) field.hidden=false;
   $('.atlas-controls').hidden=!sky;
   if (!sky) $('.atlas-stage').hidden=true;
-  $('.atlas-nav').textContent='Universe 4.0 · '+graph.sky.length+' galaxies';
+  $('.atlas-nav').textContent='Universe 5.0 · '+graph.sky.length+' galaxies';
   signal.textContent='Each bright star is a project. Select a galaxy.';
   list.replaceChildren();
   for (const g of graph.sky) {
