@@ -6,7 +6,10 @@ export function initAtlas(host,projects,motion) {
   const $=s=>host.querySelector(s);
   const all=makeAtlas(projects);
   for (const n of all) n.color=groups[n.group][1];
-  const slice=month=>galaxies(snapshot(all,month),month);
+  const slice=(month,project,layer)=>{
+    const graph=snapshot(all,month);
+    return layer?project(graph,layer,data=>galaxies(data,month)):galaxies(graph,month);
+  };
   const graph=slice(null);
   const canvas=$('.atlas-sky'),list=$('.atlas-list'),signal=$('.atlas-signal');
   let panel,pending,serial=0;
@@ -19,10 +22,11 @@ export function initAtlas(host,projects,motion) {
   range.max=String(months.length);
   range.value=range.max;
   const input=$('input[type=search]');
-  for (const field of host.querySelectorAll('.atlas-tools,.atlas-trails,.atlas-index label')) field.hidden=false;
+  for (const field of host.querySelectorAll('.atlas-tools,.atlas-trails,.atlas-index label,.atlas-layers')) field.hidden=false;
   $('.atlas-controls').hidden=!sky;
+  $('.atlas-layers').hidden=!sky;
   if (!sky) $('.atlas-stage').hidden=true;
-  $('.atlas-nav').textContent='Universe 5.0 · '+graph.sky.length+' galaxies';
+  $('.atlas-nav').textContent='Universe 6.0 · '+graph.sky.length+' galaxies';
   signal.textContent='Each bright star is a project. Select a galaxy.';
   list.replaceChildren();
   for (const g of graph.sky) {
@@ -57,7 +61,7 @@ export function initAtlas(host,projects,motion) {
     }
     panel.open(action,value);
   }
-  for (const button of host.querySelectorAll('[data-map],[data-view]')) {
+  for (const button of host.querySelectorAll('[data-map],[data-view],[data-layer]')) {
     button.onclick=()=>open('button',button);
   }
   range.oninput=()=>open('range');

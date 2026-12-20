@@ -21,7 +21,7 @@ TECH = {
 STRUCTURE = {'Dockerfile':'Docker', 'docker-compose.yml':'Docker Compose', 'compose.yaml':'Docker Compose',
              'compose.yml':'Docker Compose', 'Cargo.toml':'Rust', 'pyproject.toml':'Python',
              'tsconfig.json':'TypeScript', 'go.mod':'Go', 'manage.py':'Django'}
-LANGUAGES = {'Python','Rust','Go','JavaScript','TypeScript','C++','Fortran','Java','C#','Kotlin','Swift'}
+LANGUAGES = {'Dart','Python','Rust','Go','JavaScript','TypeScript','C++','Fortran','Java','C#','Kotlin','Swift'}
 FILES = {'npm':'package.json','cargo':'Cargo.toml','pip':'pyproject.toml'}
 # Only recognisable public terms can become labels. Suppress stock README phrases.
 STOP = set(('the and this are for with from into that your using used can use our you how its '
@@ -94,7 +94,7 @@ def technologies(docs, imports, manifests, package_line, read_packages):
     return dict(sorted(result.items()))
 
 
-def phrases(docs, fields, concepts, similarity):
+def phrases(docs, fields, concepts, similarity, aliases=None):
     """Rank repeated title/intro/README bigrams by their E5 proximity to the documents.
     Merge high-confidence synonyms only with lexical or membership support.
     """
@@ -103,6 +103,8 @@ def phrases(docs, fields, concepts, similarity):
     candidates = defaultdict(dict)
     graph = nx.Graph()
     for i,(doc,parts) in enumerate(zip(docs,fields)):
+        if doc['id']=='kosarevsky.dev':
+            continue  # A portfolio mentions all titles in its navigation.
         # Score module paths and documentation headings separately. Never join
         # words across filenames or publish raw lines or arbitrary identifiers.
         extras=[]
@@ -134,8 +136,14 @@ def phrases(docs, fields, concepts, similarity):
     matrix=similarity(texts)
     offsets={i:j+len(terms)+len(anchors) for j,i in enumerate(selected)}
     additions={}
+    # Cluster nearby phrases before publishing. Membership overlap alone cannot
+    # merge two names, and every surviving label needs two project witnesses.
+    clusters=[]
     for i,term in enumerate(terms):
         members={docs[x]['id'] for x in candidates[term] if matrix[i][offsets[x]]>=.42}
+        if term.endswith(' leaderboard'):
+            members={docs[x]['id'] for x in candidates[term] if docs[x]['id'] in members and
+                     (term in fields[x][0] or re.search(r'\b'+term+r'\b',docs[x]['files'].get('README.md','').lower()))}
         if len(members)<2 or term in ('anima dao','web interface','built around'):
             continue
         if re.search(r'\b(?:how|very|still|built|their|usage|running|next|link|live|only|builds|useful|about|here|current|these|other|same|has|have|will|both|new|should|does|also|then|not|any|before|after|now|when|such|cli dependencies|agent anvil|agent architecture)\b',term):
@@ -148,9 +156,17 @@ def phrases(docs, fields, concepts, similarity):
                 target=label
                 break
         if target not in concepts:
+            for j,other,ids in clusters:
+                if matrix[i][j]>=.86 and len(ids & members)>=2 and set(other.lower().split()) & set(term.split()):
+                    target=other
+                    break
+        if target not in concepts:
             if len(additions)>=8 or any(members==set(ids) for ids in concepts.values()):
                 continue
             concepts[target]=[]
+            clusters.append((i,target,members))
+        if aliases is not None and target.lower()!=term and len(aliases)<24:
+            aliases[term]=target
         extra=sorted(members-set(concepts[target]))
         if extra:
             concepts[target].extend(extra)

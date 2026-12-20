@@ -38,16 +38,19 @@ export function galaxies(graph,month) {
   }
   // Keep the strongest concrete path per reason, including both directions.
   const bridges=new Map();
-  function connect(a,b,label,score,via) {
+  function connect(a,b,label,score,via,tier=0) {
     let x=homes.get(a),y=homes.get(b);
     if (!x || !y || x===y) return;
     if (x.id>y.id) { [x,y]=[y,x]; [a,b]=[b,a]; }
     const key=x.id+'|'+y.id;
     if (!bridges.has(key)) bridges.set(key,[x,y,new Map()]);
     const choices=bridges.get(key)[2];
+    const covers=name=>graph.byId.get('Concept:'+name)?.children.some(n=>n.id===a||n.id===b);
+    if (via==='Concept:Local inference' && covers('Agent evaluation')) tier=1;
+    if (via==='Concept:Agent environments' && covers('Agent evaluation') && covers('Agent games')) tier=0;
     const path=via?[a,via,b]:[a,b], prior=choices.get(label);
     if (!prior || score>prior.score || score===prior.score && path.join()<prior.path.join()) {
-      choices.set(label,{label,path,score});
+      choices.set(label,{label,path,score,tier});
     }
   }
   const rank=new Map();
@@ -64,27 +67,33 @@ export function galaxies(graph,month) {
       const score=rank.get(n.id+'|'+c.id)-(n.role==='Design'?4:0);
       if (!old || score>old.score || score===old.score && n.id<old.id) reps.set(g,{id:n.id,score});
     }
+    const tier=/^(Databases|Service deployment|Web APIs|Web applications)$/.test(c.name) || c.facet==='f'?2:
+      /^(Agent environments|Language models|Text processing|Programming exercises|Python learning|Personal productivity|Generative audio|Developer productivity|Rust & Python|Data science|Agent skills|WebSocket streaming|University courses|Voice & sound|Model benchmarking)$/.test(c.name)?1:0;
     const ids=[...reps.values()];
-    ids.forEach((a,i)=>ids.slice(i+1).forEach(b=>connect(a.id,b.id,c.name,(a.score+b.score)/2,c.id)));
+    ids.forEach((a,i)=>ids.slice(i+1).forEach(b=>connect(a.id,b.id,c.name,(a.score+b.score)/2,c.id,tier)));
   }
   graph.sky=sky.sort((a,b)=>a.center[1]-b.center[1] || a.center[0]-b.center[0]);
   graph.bridges=[];
   for (const [key,[a,b,choices]] of bridges) {
-    const ranked=[...choices.values()].sort((x,y)=>y.score-x.score || x.label.localeCompare(y.label,'en'));
+    const ranked=[...choices.values()].sort((x,y)=>x.tier-y.tier || y.score-x.score || x.label.localeCompare(y.label,'en'));
     // Synonyms and repeated endpoints are one signal. A second path must supply two fresh witnesses.
     const used=new Set();
     let support=0;
-    for (const {path} of ranked) {
+    for (const {path,tier} of ranked) {
+      if (tier!==ranked[0].tier) continue;
       const x=path[0],y=path.at(-1);
       if (!used.has(x) && !used.has(y)) { used.add(x);used.add(y);support++; }
     }
-    const labels=[...choices.keys()], strength=Math.min(1,(ranked[0].score+10*(support-1))/100);
-    graph.bridges.push([a,b,labels,ranked[0].path,strength,key]);
+    const best=ranked[0], labels=[...choices.keys()];
+    // Confidence and navigation value are separate. Common infrastructure
+    // remains reachable without outranking source-backed relationships.
+    const strength=Math.min(best.path.length===2?100:78,best.score+Math.min(6,3*(support-1)))/100;
+    graph.bridges.push([a,b,labels,best.path,strength,key,best.tier]);
     a.portals.push([b,ranked,strength]);
     b.portals.push([a,ranked.map(r=>({...r,path:[...r.path].reverse()})),strength]);
   }
-  graph.bridges.sort((a,b)=>b[4]-a[4] || a[5].localeCompare(b[5],'en'));
-  for (const g of sky) g.portals.sort((a,b)=>b[2]-a[2] || a[0].id.localeCompare(b[0].id,'en'));
+  graph.bridges.sort((a,b)=>a[6]-b[6] || b[4]-a[4] || a[5].localeCompare(b[5],'en'));
+  for (const g of sky) g.portals.sort((a,b)=>a[1][0].tier-b[1][0].tier || b[2]-a[2] || a[0].id.localeCompare(b[0].id,'en'));
   for (const g of sky) {
     // Show intersections as an intermediate zoom level. Keep peer galaxies reachable.
     const seen=new Set();
@@ -124,7 +133,7 @@ export function createSky(canvas,select) {
   const ctx=canvas.getContext('2d',{alpha:false});
   if (!ctx) return null;
   let graph,w,h,frame=0,last=0,t=0,visible=true,moving=false,hot,drag,turn=0,pitch=0,flight;
-  let hits=[],started=0;
+  let hits=[],started=0,previous=new Map(),origin;
   const layers=new Map();
   const hint=canvas.parentNode.querySelector('.atlas-hint');
   function request() {
@@ -186,8 +195,10 @@ export function createSky(canvas,select) {
       if (flight?.playing && moving) request();
       return;
     }
-    const age=Math.min(1,(t-started)*2);
-    for (const [a,b,,,strength,key] of bridges) {
+    const age=moving?Math.min(1,(t-started)*1.25):1;
+    if(age===1) origin=null;
+    for (const [a,b,,,strength,key,tier] of bridges) {
+      if (!graph.all && (tier===2 || tier===1 && hot!==a && hot!==b)) continue;
       const fresh=graph.newArcs?.has(key) && age<1;
       ctx.lineWidth=.35+strength*1.65+(fresh?2*(1-age):0);
       ctx.setLineDash(strength<.64?[3,6]:[]);
@@ -214,7 +225,7 @@ export function createSky(canvas,select) {
     for (const {g,x,y,key,r} of positions.values()) {
       if (layers.size>36) layers.delete(layers.keys().next().value);
       if (!layers.has(g.id)) layers.set(g.id,spiral(g.color,key));
-      if (graph.newHomes?.has(g.id) && age<1) {
+      if ((graph.newHomes?.has(g.id) || graph.layer==='Evolution' && g.stars.some(s=>s.born)) && age<1) {
         ctx.strokeStyle=g.color;
         ctx.globalAlpha=1-age;
         ctx.beginPath();ctx.arc(x,y,r*(.5+age),0,tau);ctx.stroke();ctx.globalAlpha=1;
@@ -224,10 +235,18 @@ export function createSky(canvas,select) {
       ctx.rotate(t*.065+turn);
       ctx.drawImage(layers.get(g.id),-r,-r,2*r,2*r);
       light(0,0,r*.52,g.color,.65);
-      for (const {key:k,power,born,release,angle} of g.stars) {
+      for (const {n,key:k,power,born,release,angle} of g.stars) {
         const a=angle+noise(k+315)*.6+t*.12,d=r*(.19+.62*noise(k));
         const sx=Math.cos(a)*d,sy=Math.sin(a)*d;
         ctx.save();ctx.translate(sx,sy);ctx.rotate(-t*.065-turn);ctx.scale(1,1.7);
+        const old=origin?.get(n.id);
+        if (old) {
+          const m=ctx.getTransform(),f=age*age*(3-2*age);
+          ctx.setTransform(m.a,m.b,m.c,m.d,m.e*f+old[0]*(1-f),m.f*f+old[1]*(1-f));
+        }
+        if (moving) {
+          const m=ctx.getTransform(),p=previous.get(n.id)||[];p[0]=m.e;p[1]=m.f;previous.set(n.id,p);
+        }
         star(0,0,1.1+power+(born?1.3:0),g.color,power,born);
         if (release || born) {
           const wave=(t*.44+noise(k))%1;
@@ -237,6 +256,7 @@ export function createSky(canvas,select) {
         ctx.restore();
       }
       ctx.restore();
+      graph.accent?.(ctx,g,x,y,r,t);
       if (g===hot) {
         ctx.save();ctx.translate(x,y);ctx.rotate(-.35);
         light(0,0,r*.8,g.color);
@@ -320,7 +340,11 @@ export function createSky(canvas,select) {
   };
   return {
     show(next,trip) {
-      if (graph!==next) started=t;
+      if (graph!==next) {
+        started=t;
+        origin=moving && graph && graph.layer!==next.layer?previous:null;
+        previous=new Map();
+      }
       graph=next;flight=trip;canvas.hidden=false;hot=drag=null;
       hint.textContent=trip?'Flight in progress':'Drag to orbit · Select a galaxy';
       resize();

@@ -48,6 +48,19 @@ const skies = destinations.map(([name])=>{
   };
 });
 await build({
+  // Compact only indentation and delimiter padding inside literal library shader
+  // chunks. Leave directives, unroll loops and the library licence untouched.
+  plugins:[{name:'shader-whitespace',setup(builder){
+    builder.onLoad({filter:/\/three\/build\/three\.module\.js$/},async ({path:file})=>{
+      const text=await readFile(file,'utf8');
+      return {contents:text.replace(/^((?:const|var) [\w$]+ = )(".*");$/gm,(row,prefix,literal)=>{
+        if (!literal.includes('\\n') || !/vec[234]|#include|float /.test(literal)) return row;
+        const compact=JSON.parse(literal).split('\n').map(line=>
+          /^\s*(?:#|for\b|\/\/)/.test(line)?line:line.trimStart().replace(/ *([,;(){}]) */g,'$1')).join('\n');
+        return prefix+JSON.stringify(compact)+';';
+      }),loader:'js'};
+    });
+  }}],
   define: {__ATLAS_SKIES__:JSON.stringify(skies)},
   entryPoints: [path.join(root, "src/multiverse/scene.js")],
   outfile: path.join(output, "assets/multiverse-scene.js"),
@@ -62,16 +75,16 @@ await build({
 });
 // The scheduled check compares the same compact index returned by delivery().
 await build({
-  entryPoints:['atlas.js','atlas-panel.js','atlas-explore.js'].map(file=>path.join(root,'assets',file)),
+  entryPoints:['atlas.js','atlas-panel.js','atlas-explore.js','atlas-layers.js'].map(file=>path.join(root,'assets',file)),
   outdir:path.join(output,'assets'),
-  external:['./atlas-index.js','./atlas-panel.js','./atlas-explore.js'],
+  external:['./atlas-index.js','./atlas-panel.js','./atlas-explore.js','./atlas-layers.js'],
   bundle:true, format:'esm', target:'es2022', minify:true,
 });
 const sheet=path.join(output,'assets/style.css');
 await writeFile(sheet,(await transform(await readFile(sheet,'utf8'),{loader:'css',minify:true})).code);
 // One content revision keeps HTML and the complete lazy module graph in sync.
 const hash = createHash("sha256");
-for (const name of ["app.js", "projects.js", "atlas.js", "atlas-index.js", "atlas-panel.js", "atlas-explore.js", "multiverse.js", "multiverse-scene.js", "style.css", "hero/multiverse-poster.webp"]) {
+for (const name of ["app.js", "projects.js", "atlas.js", "atlas-index.js", "atlas-panel.js", "atlas-explore.js", "atlas-layers.js", "multiverse.js", "multiverse-scene.js", "style.css", "hero/multiverse-poster.webp"]) {
   hash.update(name + "\0").update(await readFile(path.join(output, "assets", name)));
 }
 const revision = hash.digest("hex").slice(0, 12);
@@ -79,13 +92,14 @@ const versionedReferences = {
   "index.html": ["./assets/app.js", "./assets/style.css", "./assets/hero/multiverse-poster.webp"],
   "assets/app.js": ["./projects.js", "./multiverse.js", "./atlas.js"],
   "assets/atlas.js": ["./atlas-index.js", "./atlas-panel.js"],
-  "assets/atlas-panel.js": ["./atlas-explore.js"],
+  "assets/atlas-panel.js": ["./atlas-explore.js","./atlas-layers.js"],
   "assets/atlas-explore.js": ["./evidence.bin"],
   "assets/multiverse.js": ["./multiverse-scene.js"],
 };
 for (const [file, references] of Object.entries(versionedReferences)) {
   const destination = path.join(output, file);
   let source = await readFile(destination, "utf8");
+  if (file==='index.html') source=source.replace(/^[ \t]+(?=<)/gm,'');
   for (const reference of references) source = source.replaceAll(reference, `${reference}?v=${revision}`);
   await writeFile(destination, source);
 }

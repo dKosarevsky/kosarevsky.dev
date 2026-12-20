@@ -107,14 +107,14 @@ export async function why(panel,edge,byId,el) {
   for (const [a,b,kind,weight,detail,line,left,right] of [edge,...edge.proofs||[]]) {
     const x=byId.get(a).name, y=byId.get(b).name;
     const verb={
-      verifies:'verifies',experiment:'experiments with',evaluates:'evaluates', demonstrates:'demonstrates', competes:'competes with', 'shares-domain':'shares a domain with',
+      case:'studies a case from',documents:'documents',method:'shares a method with',verifies:'verifies',experiment:'experiments with',evaluates:'evaluates', demonstrates:'demonstrates', competes:'competes with', 'shares-domain':'shares a domain with',
       teaches:'teaches',explores:'explores',archived:'had a recorded connection to',
       depends:'declares a dependency on',optional:'can use an optional component from',
       imports:'imports code from',ref:'links to',uses:'uses',complements:'complements',
       evolved:'evolved from',extends:'extends',documented:'is documented in',
       implements:'implements',part:'is part of',inspired:'draws inspiration from',
     }[kind];
-    const reason=verb ? x+' '+verb+' '+y :
+    const reason=kind==='inspired' && detail?.includes('/case-studies/')?'A case in '+x+' draws on an example from '+y:verb ? x+' '+verb+' '+y :
       kind==='stack' ? 'Both projects list '+detail+' as a dependency' :
       kind==='domain' ? 'I paired these projects around a shared idea — '+detail :
       kind==='tech' ? x+' · '+y :
@@ -158,12 +158,32 @@ const tokenize=s=>s.toLowerCase().replace(/\b(?:llms?|large language models?)\b/
 
 // Query the concept and project postings locally. A suggested walk always has real edges.
 export function ask(graph,q) {
+  q=q.toLowerCase();
+  for (const [alias,name] of Object.entries(graph.aliases||{})) q=q.replaceAll(alias,name.toLowerCase());
   const terms=[...new Set(tokenize(q))], rooms=[...graph.concepts,...graph.tech];
   const named=rooms.filter(h=>tokenize(h.name).every(w=>terms.includes(w)))
     .sort((a,b)=>q.indexOf(a.name.toLowerCase())-q.indexOf(b.name.toLowerCase()));
   const paths=graph.edges.filter(e=>e[2]!=='tech');
-  let walk=[];
-  if (named.length>=2 && /connect|between|link/.test(q)) walk=route(graph.edges,named[0].id,named[1].id);
+  let walk=[],note;
+  const tech=named.filter(h=>h.kind==='Technology');
+  if (tech.length>1 && /combine|both|together|\band\b/.test(q)) {
+    const items=tech[0].children.filter(n=>tech.every(h=>h.children.includes(n)));
+    return {items,walk,note:'Uses all of '+tech.map(h=>h.name).join(' + ')};
+  }
+  if (named.length>=2 && /connect|between|link|journey|from|influenc/.test(q)) {
+    walk=route(graph.edges,named[0].id,named[1].id);
+    note='Shared evidence · open each step for its source.';
+  }
+  if (/university|coursework|college/.test(q) && /\bai\b|agents?/.test(q)) {
+    const courses=graph.concepts.find(c=>c.name==='University courses');
+    const goals=graph.concepts.filter(c=>c.name==='Agent evaluation'||c.name==='Agent design');
+    walk=goals.map(h=>route(paths,courses?.id,h.id)).filter(p=>p.length).sort((a,b)=>a.length-b.length)[0]||[];
+    note='Shared topics only. The sources do not establish historical influence.';
+  }
+  if (/music/.test(q) && /speech|voice/.test(q)) {
+    walk=route(paths,'Concept:Music','Concept:Speech recognition');
+    note='Audio connects music practice and speech AI. This is a thematic route.';
+  }
   if (terms.includes('book') && terms.some(t=>['software','code','implementation'].includes(t))) {
     const books=graph.roots.filter(n=>n.role==='Book');
     walk=books.flatMap(b=>[...routesFrom(paths,b.id).values()])
@@ -182,7 +202,7 @@ export function ask(graph,q) {
     if (hits.length && hits.length>=Math.ceil(terms.length*.65) && (!terms.includes('human')||hits.includes('human')))
       results.push([n,hits.reduce((s,t)=>s+(direct.has(t)?3:2),0)]);
   }
-  if (walk.length) return {walk,items:walk.map(id=>graph.byId.get(id))};
+  if (walk.length) return {walk,note,items:walk.map(id=>graph.byId.get(id))};
   return {walk,items:[...named,...results.sort((a,b)=>b[1]-a[1]).map(([n])=>n)]};
 }
 
@@ -246,7 +266,11 @@ export async function signals(box,el,node,digest) {
   try {
     const data=await sources(digest);
     const rows=Object.entries(data.detail?.features[node.id]||{});
-    if (!rows.length) box.append(el('p','No matching signals in the files sampled.'));
+    const modules=data.detail?.modules?.[node.id]||[];
+    for (const [file,line,target] of modules) {
+      box.append(el('p','Module import → '+target));cite(box,el,node,data,file,line);
+    }
+    if (!rows.length && !modules.length) box.append(el('p','No matching signals in the files sampled.'));
     for (const [name,[file,line,kind]] of rows) {
       box.append(el('p',kind+' · '+name));
       cite(box,el,node,data,file,line);

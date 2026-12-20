@@ -14,7 +14,7 @@ const cacheEdges = new Set([
   'index.html:assets/hero/multiverse-poster.webp',
   'assets/app.js:assets/projects.js', 'assets/app.js:assets/multiverse.js',
   'assets/app.js:assets/atlas.js', 'assets/atlas.js:assets/atlas-index.js',
-  'assets/atlas.js:assets/atlas-panel.js','assets/atlas-panel.js:assets/atlas-explore.js',
+  'assets/atlas.js:assets/atlas-panel.js','assets/atlas-panel.js:assets/atlas-explore.js','assets/atlas-panel.js:assets/atlas-layers.js',
   'assets/multiverse.js:assets/multiverse-scene.js',
 ]);
 const checkedCacheEdges = new Set();
@@ -138,11 +138,14 @@ assert.ok(evidence.length<9*1024,'Lazy evidence budget');
 console.log('On-demand source citations (gzip bytes)',evidence.length);
 const routes = gzipSync(await readFile(path.join(root,'assets/atlas-explore.js'))).length;
 const panel = gzipSync(await readFile(path.join(root,'assets/atlas-panel.js'))).length;
-const initial=atlasBytes-routes-panel;
+const layers=gzipSync(await readFile(path.join(root,'assets/atlas-layers.js'))).length;
+const initial=atlasBytes-routes-panel-layers;
+assert.ok(layers<10*1024,'Optional layers and flight budget');
+console.log('Optional layers and flights (gzip bytes)',layers);
 console.log('Atlas initial / details / routes / total (gzip bytes)',initial,panel,routes,atlasBytes);
 assert.ok(initial>0 && initial<20*1024, 'Initial atlas including its full index must stay under 20 KiB');
-assert.ok(panel<15*1024 && routes<10*1024 && atlasBytes<40*1024, 'Check deferred map modules');
-console.log(`Project atlas scripts and data: ${(atlasBytes/1024).toFixed(1)} KiB gzip.`);
+assert.ok(panel<15*1024 && routes<10*1024 && atlasBytes-layers<40*1024, 'Check deferred map modules');
+console.log(`Atlas including optional views: ${(atlasBytes/1024).toFixed(1)} KiB gzip.`);
 assert.ok(bytes <= 1_500_000, `Built HTML + assets exceeds 1,500,000 bytes: ${bytes}`);
 assert.ok(sceneGzipBytes <= 220 * 1024, `Scene exceeds 220 KiB gzip: ${sceneGzipBytes}`);
 console.log(`PASS: dist/ contains public files, complete local references and a local scene module exporting createNode.`);

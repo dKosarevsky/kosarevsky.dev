@@ -45,6 +45,15 @@ for (const [a,b,kind,,file,line] of [...knowledge.edges,...knowledge.proofs]) {
   }
 }
 assert.equal(knowledge.sections.length,Object.keys(knowledge.concepts).length);
+assert.equal(knowledge.types.length,knowledge.sections.length);
+assert.match(knowledge.types,/^[dcarpfvbmt]+$/);
+for (const [id,links] of Object.entries(knowledge.detail.modules)) {
+  assert.ok(atlasIds.has(id) && links.length<=4);
+  for (const [file,line,target] of links) {
+    assert.ok(file!==target && Number.isInteger(line) && line>0);
+    for (const path of [file,target]) assert.ok(/^[\w./-]+$/.test(path) && !path.includes('..') && !path.startsWith('/'));
+  }
+}
 for (const [i,ids] of Object.values(knowledge.concepts).entries()) {
   assert.match(knowledge.evidence[i],/^[tfsgae]+$/);
   assert.equal(knowledge.evidence[i].length,ids.length);
@@ -69,7 +78,7 @@ for (const table of [knowledge.concepts,knowledge.systems]) {
 }
 for (const [a,b,kind,weight] of connections(atlas)) {
   assert.ok(atlasIds.has(a) && atlasIds.has(b) && a!==b);
-  assert.ok(['experiment','verifies','evaluates','demonstrates','competes','shares-domain','teaches','explores','course','evolved','extends','documented','ref','imports','uses','optional','depends','domain','part','complements','implements','inspired','stack','similar'].includes(kind) && weight>0 && weight<=100);
+  assert.ok(['case','documents','method','experiment','verifies','evaluates','demonstrates','competes','shares-domain','teaches','explores','course','evolved','extends','documented','ref','imports','uses','optional','depends','domain','part','complements','implements','inspired','stack','similar'].includes(kind) && weight>0 && weight<=100);
 }
 assert.deepEqual(owners, ['dKosarevsky','agent-axiom','Absolentia']);
 assert.ok(owners.every((_,i) => repos.some(([owner]) => owner === i)));

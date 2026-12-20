@@ -139,6 +139,9 @@ def discover(docs, fields, concepts, vocabulary, tech, initial, imports):
     for tool,label in TOOLS.items():
         for key,*_ in tech.get(tool,[]):
             origins[label].setdefault(key,'s')
+    # Prefer the more specific medium for games already known to run in a browser.
+    for id in concepts.get('Browser games',[]):
+        origins['Web applications'].pop(id,None)
     for label,found in origins.items():
         ids=list(dict.fromkeys(concepts.get(label,[])+list(found)))
         if len(ids)>1:

@@ -12,7 +12,45 @@ export function flight(path,explain,edgeFor,ui,onExit,enabled) {
   const end=path.length-1;
   const points=path.map((n,i)=>[.19*Math.sin(i*2.7),.14*Math.cos(i*1.6)]);
   let elapsed=0,at=-1,playing=enabled,allow=enabled;
-  let cloud;
+  let cloud,windowImage,windowId;
+  const homes=path.map(n=>ui.graph?.sky.find(h=>h.children.includes(n)));
+  function aperture(c,X,Y,f,step,phase,light,star,spiral) {
+    const dest=Math.min(end,Math.floor(step)+1);
+    const g=homes[dest]||homes[dest+1];
+    if (!g || step>=end) return;
+    const key=[...g.id].reduce((a,ch)=>(Math.imul(31,a)+ch.codePointAt(0))>>>0,7);
+    if(windowId!==key) { windowId=key;windowImage=spiral(g.color,key); }
+    const size=f*(.085+.20*phase+.82*phase**6);
+    const alpha=1-Math.max(0,phase-.80)*5;
+    c.save();
+    c.translate(X,Y);
+    c.globalCompositeOperation='source-over';
+    c.fillStyle='#03050e';c.beginPath();c.arc(0,0,size,0,Math.PI*2);c.fill();
+    c.save();c.clip();c.rotate(-.4+phase*.5);
+    c.globalCompositeOperation='lighter';
+    c.drawImage(windowImage,-size*1.35,-size*.74,size*2.7,size*1.48);
+    for(const s of g.stars) {
+      const d=size*(.2+.59*noise(s.key)),a=s.angle+.35*phase;
+      star(Math.cos(a)*d,Math.sin(a)*d*.6,1.25+s.power,g.color,s.power,s.born);
+    }
+    c.restore();
+    c.globalCompositeOperation='lighter';
+    c.beginPath();c.arc(0,0,size,0,Math.PI*2);
+    for(let j=0;j<10;j++){
+      c.globalAlpha=alpha/(1+j*.8);c.strokeStyle=j?g.color:'#ffffff';
+      c.lineWidth=1+j*1.1;c.stroke();
+    }
+    for(let j=0;j<85;j++) {
+      const u=(noise(j+3)+1-phase)%1;
+      const r=size+u*f*.49;
+      const a=j*2.4+phase*2+1.6/(u+.42);
+      const x=Math.cos(a)*r,y=Math.sin(a)*r;
+      c.globalAlpha=alpha*(1-u)*.8;
+      c.beginPath();c.moveTo(x,y);c.quadraticCurveTo(x*.97+y*.07,y*.97-x*.07,x*.91+y*.1,y*.91-x*.1);
+      c.lineWidth=.8;c.strokeStyle=j%4?g.color:'#fff';c.stroke();
+    }
+    c.restore();
+  }
   function update(i) {
     if (i===at) return;
     at=i;
@@ -130,6 +168,7 @@ export function flight(path,explain,edgeFor,ui,onExit,enabled) {
         star(px,py,Math.max(2,r*.045),hue,1,true);
       }
       c.globalCompositeOperation='source-over';
+      aperture(c,X,Y,f,step,phase,light,star,spiral);
     }
   };
 }
