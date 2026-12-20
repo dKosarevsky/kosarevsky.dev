@@ -6,17 +6,6 @@ export const groups = [
   ['Data & systems', '#61e5bb'], ['Open source', '#c3a1ff'],
 ];
 
-const byTopic = [
-  'agent-wrangler AI-Talks CU-personal_assistant DALLE-2 BlackFriday-GPTs-Prompts albu-mcp albu-tta agent-anvil agent-anvil-action agent-anvil-demo-agent agent-anvil-leaderboard agent-reliability-benchmark agents-forum axiom axiom-edge axiom-prompt-lab laconian',
-  'a-move-ago agent-alibi agents-salvo astro-courier zero-corpus spherical-snake starship-janitor',
-  'blackhole cha parallel-worlds yu math_modelling modelling_labs opencv_labs',
-  'agent-arch agent-patterns-site keys-214 py-typing bmstu_BGQW db_cp edu_blog geekbrains hw_golang infosec_labs iu7 jun myODS SEF_lab algo',
-  'animo aximo aximo-voice music-fest',
-  'ajpegli lifeboat shapewitness streamsplit ignoreimpact axiom-lct-fsp clipy dentist npx_card parsers video_downloader web-dev zebrate trix AnimaDao animadao-action animadao-core aif aif-core driftdoctor aqualisys',
-  'airflow-s dbt_duckdb dtc-de highload_server networks smtp_client',
-  'dKosarevsky kosarevsky.dev',
-].map(row => row.split(' '));
-
 const notes = {
   'agent-arch': ['Agent Architecture', 'A practical book about designing AI agents.'],
   'agent-patterns-site': ['AI Agent Design Patterns', 'Online draft in Russian, with code and experiments.', 'https://agent-axiom.github.io/agent-patterns-site/'],
@@ -42,20 +31,16 @@ const notes = {
 };
 
 const paths = [
-  ['agent-anvil','agent-anvil-action','agent-anvil-leaderboard','agent-anvil-demo-agent','agent-reliability-benchmark'],
-  ['agent-arch','agent-patterns-site','herdr','search-arch','agent-anvil'],
-  ['aximo','aximo-voice','animo'], ['yu','cha','parallel-worlds','geniza'],
-  ['ajpegli','jpegli','imread_benchmark'], ['albu-mcp','albu-tta','AlbumentationsX','albumentations'],
-  ['AnimaDao','animadao-action','animadao-core'], ['aif','aif-core'],
-  ['blackhole','orbit','kosarevsky.dev'], ['agent-alibi','agents-salvo'],
-  ['legato','anima-dao','music-fest'], ['laconian','axiom-prompt-lab'],
-  ['agent-arch','agent-reliability-benchmark'], ['axiom-edge','AI-Talks'],
-  ['streamsplit','shapewitness'], ['modelling_labs','math_modelling'],
-  ['dbt_duckdb','duckdb','dbt-af','airflow','airflow-s'],
+  ['agent-arch','search-arch','Search agent architecture'],
+  ['agent-arch','agent-anvil','Designing and testing agents'],
+  ['agent-alibi','agents-salvo','Games for humans and agents'],
+  ['axiom-edge','AI-Talks','Chat interfaces for language models'],
+  ['streamsplit','shapewitness','Making failures reproducible'],
+  ['modelling_labs','math_modelling','Modelling coursework'],
 ];
 
 export function connections(nodes, knowledge = index.knowledge) {
-  const ids = new Set(nodes.map(n => n.id));
+  const ids = new Set(nodes.filter(n=>!n.stub).map(n => n.id));
   const edges = new Map();
   function add(a,b,kind,weight,...detail) {
     if (!ids.has(a) || !ids.has(b) || a === b) return;
@@ -63,46 +48,23 @@ export function connections(nodes, knowledge = index.knowledge) {
     if (!edges.has(key)) edges.set(key, [a,b,kind,weight,...detail]);
   }
   for (const edge of knowledge?.edges || []) add(...edge);
-  add('smtp_client','networks','part',90);
-  add('aximo-voice','aximo','uses',90);
-  add('animo','aximo','complements',90);
-  for (const [root,...others] of paths) for (const id of others) add(root,id,'domain',80);
+  for (const [a,b,why] of paths) add(a,b,'domain',80,why);
   return [...edges.values()].sort((a,b)=>b[3]-a[3]);
-}
-
-// One breadth-first traversal per path picker. Strong links win equal-length ties.
-export function routesFrom(edges,start) {
-  const neighbors = new Map(), paths = new Map([[start,[start]]]);
-  for (const [a,b] of edges) {
-    if (!neighbors.has(a)) neighbors.set(a,[]);
-    if (!neighbors.has(b)) neighbors.set(b,[]);
-    neighbors.get(a).push(b);
-    neighbors.get(b).push(a);
-  }
-  for (const [last,path] of paths) {
-    for (const next of neighbors.get(last) || []) {
-      if (!paths.has(next)) paths.set(next,[...path,next]);
-    }
-  }
-  return paths;
-}
-
-export function route(edges,start,end) {
-  return routesFrom(edges,start).get(end) || [];
 }
 
 export function explain([a,,kind,,detail], from) {
   return {
     depends: a === from ? 'Depends on' : 'Required by',
     optional: a === from ? 'Optional dependency' : 'Optional component of',
+    imports: a === from ? 'Imports' : 'Imported by',
     uses: a === from ? 'Uses' : 'Used by',
     part: a === from ? 'Part of' : 'Includes',
     implements: a === from ? 'Implements' : 'Implemented by',
     inspired: a === from ? 'Inspired by' : 'Inspired',
     complements: 'Complements',
     concept: a === from ? 'Explores this concept' : 'Project in this concept',
-    domain: 'Shared domain',
-    ref: a === from ? 'Links to this project' : 'Links here in its README',
+    domain: detail,
+    ref: a === from ? 'Links to this project' : 'Links here',
     similar: detail ? 'Similar work · '+detail : 'Similar descriptions',
     stack: 'Both use '+detail,
   }[kind];
@@ -127,7 +89,7 @@ export function makeAtlas(projects, { owners, repos, activity, snippets, sites, 
     const links = [];
     if (published(site)) links.push([new URL(site).hostname, site]);
     links.push([fork ? 'View fork' : id === 'blackhole' || id === 'agent-patterns-site' ? 'Website source' : 'GitHub', code]);
-    return { id, dates: dates[i], name: p?.name || title || name, group: fork ? 7 : auto?.group ?? byTopic.findIndex(t => t.includes(id)),
+    return { id, dates: dates[i], name: p?.name || title || name, group: fork ? 7 : auto?.group ?? knowledge?.topics?.[id] ?? 7,
       kind: fork ? 'Fork' : 'Repository', repo, language, links, copy: p?.description || copy, preview: p?.preview };
   });
   for (const p of projects) {
@@ -164,8 +126,16 @@ export function makeAtlas(projects, { owners, repos, activity, snippets, sites, 
     parent:'activity',copy:'My public GitHub activity in an external repository. Commit history can also appear in forks.',
     links:[['Repository','https://github.com/'+repo], ['Activity','https://github.com/'+repo+(
       prOnly.includes(repo) ? '/pulls?q=is%3Apr+author%3AdKosarevsky' : '/commits?author=dKosarevsky')]]});
+  // Canonical projects remain external, including when an activity ages out of search.
+  for (const repo of ['google/jpegli','albumentations-team/AlbumentationsX']) {
+    if (knowledge?.edges?.some(e=>e[1]===repo) && !activity.includes(repo)) {
+      nodes.push({id:repo,repo,name:repo,kind:'Upstream',group:7,parent:'activity',
+        links:[['Original project','https://github.com/'+repo]]});
+    }
+  }
   // Curated placements remain explicit. Automated entries are reclassified on every build.
   for (const node of nodes) {
+    if (knowledge?.stubs?.includes(node.id)) node.stub=true;
     const inferred = knowledge?.topics?.[node.id];
     if (inferred != null && (node.id.startsWith('repo:') || node.id.startsWith('site:')) && node.kind !== 'Fork') {
       node.group = inferred;
@@ -181,13 +151,20 @@ export function snapshot(all, month, knowledge = index.knowledge) {
   const roots = nodes.filter(n=>!n.parent);
   const edges = connections(nodes,knowledge);
   const count = edges.length;
+  for (const proof of knowledge.proofs || []) {
+    const edge=edges.find(([a,b])=>a===proof[0] && b===proof[1] || a===proof[1] && b===proof[0]);
+    if (edge) {
+      (edge.proofs ||= []).push(proof);
+      if (edge[0]===proof[1]) edge.both=true;
+    }
+  }
   const topics = groups.map(([name,color],group)=>({
     name,color,group,hub:true,children:roots.filter(n=>n.group===group),
   }));
   function hubs(table,kind) {
     const result = [];
     for (const [name,ids] of Object.entries(table || {})) {
-      const children = ids.map(id=>byId.get(id)).filter(Boolean);
+      const children = ids.map(id=>byId.get(id)).filter(n=>n && !n.stub);
       if (children.length<2) continue;
       const group = children[0].group;
       const hub = {name,id:kind+':'+name,kind,group,color:groups[group][1],hub:true,children};
@@ -201,5 +178,8 @@ export function snapshot(all, month, knowledge = index.knowledge) {
   }
   const concepts = hubs(knowledge.concepts,'Concept');
   const systems = hubs(knowledge.systems,'Ecosystem');
+  for (const topic of topics) {
+    topic.systems=systems.filter(h=>h.children.filter(n=>n.group===topic.group).length>=2);
+  }
   return {nodes,byId,roots,edges,count,topics,concepts,systems};
 }

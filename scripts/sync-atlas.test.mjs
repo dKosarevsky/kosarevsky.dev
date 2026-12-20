@@ -1,7 +1,9 @@
+import { isStub, sourceFiles } from './atlas-sources.mjs';
+import { route, routesFrom, unexpected } from '../assets/atlas-explore.js';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { candidate, cloudflare, githubIndex, githubReader, pages, repoRows, serialize } from './sync-atlas.mjs';
-import { makeAtlas, connections, groups, route, explain, snapshot } from '../assets/atlas-data.js';
+import { activityMonths, candidate, cloudflare, githubIndex, githubReader, pages, repoRows, serialize } from './sync-atlas.mjs';
+import { makeAtlas, connections, groups, explain, snapshot } from '../assets/atlas-data.js';
 import { owners } from '../assets/atlas-index.js';
 import { projects } from '../assets/projects.js';
 
@@ -113,7 +115,6 @@ test('paths use real edges in either direction and explain direction from the se
   assert.equal(explain(edges[0],'c'),'Depends on');
 });
 
-import { sourceFiles } from './atlas-sources.mjs';
 test('workflow discovery is bounded and cannot follow arbitrary paths',()=>{
   const files=sourceFiles(['README.md','action.yml','private.txt','.github/workflows/../../bad.yml',
     ...Array.from({length:20},(_,i)=>'.github/workflows/ci-'+i+'.yaml')]);
@@ -132,4 +133,47 @@ test('shared concepts are traversable but families and future projects cannot sh
   const present=snapshot(nodes,null,data);
   assert.equal(present.systems[0].children.length,3);
   assert.deepEqual(route(present.edges,'a','d'),[]);
+});
+
+test('activity counts only months since creation and ignores invalid dates', () => {
+  assert.deepEqual(activityMonths('2025-04',['2020-06','2025-04-08','2025-04-21','2025-13',null]),{'2025-04':2});
+  assert.deepEqual(activityMonths('', ['2025-07']),{});
+});
+
+test('static sampling prioritizes entry points and skips unsafe paths, tests and dependencies', () => {
+  const paths=['src/main.rs','src/index.js','cli.py','foo.py','bar.js','baz.mjs','README.md',
+    '../lib.rs','node_modules/pkg/main.js','tests/app.py','a?b.py','vendor/lib.js'];
+  const chosen=sourceFiles(paths);
+  assert.equal(chosen.length,6);
+  for (const file of paths.slice(0,3)) assert.ok(chosen.includes(file));
+  assert.ok(chosen.every(p=>paths.indexOf(p)<7));
+  assert.ok(isStub(['LICENSE','.github/ISSUE_TEMPLATE.md']));
+  assert.ok(!isStub(['LICENSE','README.md']));
+});
+
+test('two directions preserve both sources in one connection, with empty projects excluded', () => {
+  const items=['a','b','c'].map(id=>({id,group:0,stub:id==='c'}));
+  const proof=['b','a','ref',95,'README.md',7];
+  const g=snapshot(items,null,{edges:[['a','b','imports',99,'cli.py',2],['b','c','ref',95]],proofs:[proof],
+    concepts:{one:['b','c']},systems:{two:['a','b','c']}});
+  assert.equal(g.edges.length,1);
+  assert.equal(g.edges[0].both,true);
+  assert.deepEqual(g.edges[0].proofs,[proof]);
+  assert.equal(g.topics[0].systems[0].children.length,2);
+  assert.equal(g.concepts.length,0);
+});
+
+test('weighted routes prefer reliable evidence and discovery only walks real edges', () => {
+  const edges=[['a','b','ref',100],['b','c','ref',100],['a','c','similar',40]];
+  assert.deepEqual(routesFrom(edges,'a').get('c'),['a','b','c']);
+  const graph=snapshot(makeAtlas(projects));
+  for (let i=0;i<10;i++) {
+    const path=unexpected(graph,i);
+    assert.ok(path.length>=3 && path.length<=7);
+    for (const [j,a] of path.slice(1).entries()) {
+      const b=path[j];
+      assert.ok(graph.edges.some(([x,y])=>x===a && y===b || x===b && y===a));
+    }
+  }
+  assert.deepEqual(unexpected(graph,0,{id:'isolated'}),[]);
 });

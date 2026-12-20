@@ -3,7 +3,7 @@ const clamp = (v,a,b) => Math.max(a,Math.min(b,v));
 const noise = i => (Math.sin(i*124.37+4)*43758.5453 % 1 + 1) % 1;
 
 // Paint the lens once. Only the projected points and light travelling along edges change.
-function lens() {
+function lens(color='#c8ff64') {
   const layer = document.createElement('canvas');
   layer.width = layer.height = 600;
   const c = layer.getContext('2d');
@@ -43,13 +43,18 @@ function lens() {
   c.stroke();
   c.shadowBlur = 0;
   disk(true);
+  c.resetTransform();
+  c.globalCompositeOperation='source-atop';
+  c.globalAlpha=.23;
+  c.fillStyle=color;
+  c.fillRect(0,0,600,600);
   return layer;
 }
 
-export function drawAtlas(canvas,topics,choose,back,relations,explain) {
+export function drawAtlas(canvas,topics,choose,back,relations,explain,semanticZoom) {
   const ctx = canvas.getContext('2d',{alpha:false});
   if (!ctx) return null;
-  const core = lens();
+  let core = lens(), tint;
   let w,h,ratio, frame=0, visible=false, moving=false, last=0, time=0, start=0;
   let angle=0, tilt=0, scale=1, goal=1, velocity=0, drag, hover, picked, branch;
   let items=topics, positions=[], hits=[], peers=[];
@@ -69,13 +74,15 @@ export function drawAtlas(canvas,topics,choose,back,relations,explain) {
     edge(u,v,path?.length ? '#c8ff64' : u.node.color,weak?.12:.21,lit,i);
     ctx.setLineDash([]);
     if (lit && !weak && kind!=='complements') {
-      const angle=Math.atan2(v.y-u.y,v.x-u.x)+.4;
-      ctx.save();
-      ctx.translate(v.x,v.y);
-      ctx.rotate(angle);
-      ctx.fillStyle=path?'#c8ff64':u.node.color;
-      ctx.beginPath(); ctx.moveTo(-13,0); ctx.lineTo(-20,-3); ctx.lineTo(-20,3); ctx.fill();
-      ctx.restore();
+      for (const [src,dst,bend] of arc.both?[[u,v,.4],[v,u,-.4]]:[[u,v,.4]]) {
+        const angle=Math.atan2(dst.y-src.y,dst.x-src.x)+bend;
+        ctx.save();
+        ctx.translate(dst.x,dst.y);
+        ctx.rotate(angle);
+        ctx.fillStyle=path?'#c8ff64':u.node.color;
+        ctx.beginPath(); ctx.moveTo(-13,0); ctx.lineTo(-20,-3); ctx.lineTo(-20,3); ctx.fill();
+        ctx.restore();
+      }
     }
     ctx.lineWidth=1;
   }
@@ -122,9 +129,9 @@ export function drawAtlas(canvas,topics,choose,back,relations,explain) {
   }
   function layout() {
     const wide = w>520;
-    const overview = !picked && items === topics;
+    const overview = !picked && (items === topics || (!branch && items.length && items.every(n=>n.hub)));
     const center = {x:w*.5+panX,y:h*.49+panY};
-    const rx = Math.max(65,w*(wide?.348:.335)), ry=h*(wide?.324:.318);
+    const rx = Math.max(65,w*(wide?.348:.335)), ry=Math.min(h*(wide?.324:.318),Math.max(40,h*.49-78));
     const spread = Math.min(rx*.29,ry*.43);
     const points = [];
     const focus = picked || branch;
@@ -132,7 +139,7 @@ export function drawAtlas(canvas,topics,choose,back,relations,explain) {
     const nodes = picked ? peers : items;
     nodes.forEach((n,i)=>{
       const compact = overview && n.kind;
-      const slot = n.kind ? (i+.5)/topics.length : (n.group+.5)/8;
+      const slot = n.kind ? (i+.5)/nodes.length : (n.group+.5)/8;
       const a = angle+(path ? -Math.PI*.75+i*tau/nodes.length : overview ? slot*tau-Math.PI/2 : i*2.39996);
       const r = overview || path ? 1 : .37+.77*Math.sqrt((i+.5)/nodes.length);
       const depth = Math.sin(a)*.26 + (noise(i+30)-.5)*.26;
@@ -173,7 +180,13 @@ export function drawAtlas(canvas,topics,choose,back,relations,explain) {
     } else scale=goal;
     const progress=moving ? 1-(1-clamp((now-start)/520,0,1))**3 : 1;
     ctx.fillStyle='#070b0c'; ctx.fillRect(0,0,w,h);
-    const overview=!picked && items===topics;
+    if (tint) {
+      const d=Math.max(w,h);
+      ctx.globalAlpha=.13;
+      ctx.drawImage(glow(tint),w*.5-d,h*.5-d,2*d,2*d);
+      ctx.globalAlpha=1;
+    }
+    const overview=!picked && (items===topics || (!branch && items.length && items.every(n=>n.hub)));
     const cx=w*.5+panX,cy=h*.49+panY;
     for (const [u,v,z] of stars) {
       const x=((u+1+angle*.015*z)%1+1)%1*w, y=v*h+tilt*10*z;
@@ -254,7 +267,7 @@ export function drawAtlas(canvas,topics,choose,back,relations,explain) {
         ring(x,y,9+progress*18,node.color+'55');
         ctx.drawImage(glow(node.color),x-42,y-42,84,84);
       }
-      if (p.major && node.kind && !p.dense) {
+      if (p.major && node.hub && node.kind && !p.dense) {
         const count = node.children.length;
         for (let j=0;j<count;j++) {
           const t=j*tau/count+time*.12+angle;
@@ -321,9 +334,10 @@ export function drawAtlas(canvas,topics,choose,back,relations,explain) {
     panY=clamp(y,-h*bound,h*bound);
   }
   function zoom(factor) {
+    if (factor!==1 && Math.abs(goal-1)<.01 && semanticZoom(factor>1,hover)) return;
     goal=clamp(goal*factor,.75,2.6);
     pan(panX,panY);
-    hint.textContent=path ? 'Shortest path · '+(path.length-1)+(path.length===2?' link':' links') : goal>1 ? 'Drag to pan · Select to explore' :
+    hint.textContent=path ? 'Route · '+(path.length-1)+(path.length===2?' link':' links') : goal>1 ? 'Drag to pan · Select to explore' :
       items===topics && items[0]?.kind ? 'Select a group to see its projects' : 'Drag to orbit · Select to explore';
     request();
   }
@@ -367,9 +381,13 @@ export function drawAtlas(canvas,topics,choose,back,relations,explain) {
   };
   canvas.onpointercancel=()=>{drag=null;velocity=0;};
   canvas.onpointerleave=()=>{hover=null;request();};
+  let wheelLock=0;
   canvas.onwheel=e=>{
     if (document.activeElement!==canvas || e.ctrlKey) return;
-    e.preventDefault(); zoom(Math.exp(-e.deltaY*.002));
+    e.preventDefault();
+    if (performance.now()<wheelLock) return;
+    wheelLock=performance.now()+360;
+    zoom(Math.exp(-e.deltaY*.002));
   };
   canvas.onkeydown=e=>{
     if (['+','=','-'].includes(e.key)) zoom(e.key==='-'?.8:1.25);
@@ -383,10 +401,11 @@ export function drawAtlas(canvas,topics,choose,back,relations,explain) {
   };
   return {
     zoom,
+    tint(color) { tint=color; core=lens(color); request(); },
     show(next,focus,connections,topic,trail=null) {
       path=trail;
       items=next; picked=focus; branch=topic; peers=connections;
-      hover=null; velocity=angle=tilt=0; goal=1; start=performance.now(); zoom(1);
+      hover=null; velocity=angle=tilt=0; scale=goal=1; start=performance.now(); zoom(1);
     },
     reset() { scale=goal=1; },
     highlight(n) { hover=n;request(); },

@@ -1,5 +1,6 @@
 """Infer topics and explainable, bounded links from public project evidence."""
 from collections import Counter
+from atlas_imports import import_index
 from html.parser import HTMLParser
 import json
 import re
@@ -140,9 +141,15 @@ def build(docs, similarity):
         # Curated projects also serve as labelled examples for new work.
         for j, exemplar in enumerate(docs):
             label = exemplar.get('label')
-            if j != i and label is not None and label < 7 and matrix[i][j] >= .45:
+            if j != i and not exemplar.get("stub") and label is not None and label < 7 and matrix[i][j] >= .45:
                 scores[label] = max(scores[label], float(matrix[i][j]) * .86)
-        topics[doc['id']] = doc['label'] if 'label' in doc else classify(fields[i], scores)
+        topics[doc['id']] = doc['label'] if 'label' in doc else (7 if doc.get('stub') else classify(fields[i], scores))
+    stubs = [d['id'] for d in docs if d.get('stub')]
+    active = [d for d in docs if d['id'] not in stubs]
+    fields = [f for d,f in zip(docs,fields) if d['id'] not in stubs]
+    rows = [i for i,d in enumerate(docs) if d['id'] not in stubs]
+    texts = [texts[i] for i in rows]
+    docs = active
     manifests = [packages(d['files']) for d in docs]
     for d, manifest in zip(docs, manifests):
         if d.get('repo') == 'Absolentia/animadao-core':
@@ -155,20 +162,41 @@ def build(docs, similarity):
     signals = {d['id']:{c for c,ids in concepts.items() if d['id'] in ids} for d in docs}
     # Pre-filter candidate pairs before scanning individual reference lines.
     sources = [' '.join(t.lower() for f,t in d['files'].items()
-                        if f=='README.md' or f.endswith(('.yml','.yaml'))) for d in docs]
-    explicit, suggestions = [], []
+                        if f.endswith(('.md','.yml','.yaml'))) for d in docs]
+    imports = [import_index(d['files']) for d in docs]
+    proofs, explicit, suggestions = [], [], []
+    def evidence_for(src,dst):
+        doc = docs[src]
+        hit = reference(doc,docs[dst],manifests[dst],deps[src],names,sources[src])
+        if hit:
+            yield hit
+        for package,_ in manifests[dst].values():
+            if not package or names[package]!=1:
+                continue
+            key = package.replace('_','-') if package.startswith('cargo:') else package
+            for file,line in imports[src].get(key,{}).items():
+                yield [doc['id'],docs[dst]['id'],'imports',99,file,line]
+        if docs[dst].get('repo'):
+            pattern = r'https?://github.com/'+re.escape(docs[dst]['repo'])+r'(?=$|[/#?\s)>"\]])'
+            for file,text in sorted(doc['files'].items()):
+                if file=='README.md' or not file.endswith('.md'):
+                    continue
+                hit = re.search(pattern,text,re.I)
+                if hit:
+                    yield [doc['id'],docs[dst]['id'],'ref',95,file,text.count('\n',0,hit.start())+1]
+
     for i, a in enumerate(docs):
         for j in range(i):
             b = docs[j]
             pair = frozenset((a['id'], b['id']))
-            verified = [e for src,dst in [(i,j),(j,i)]
-                        if (e := reference(docs[src],docs[dst],manifests[dst],deps[src],names,sources[src]))]
+            verified = sorted([*evidence_for(i,j),*evidence_for(j,i)],key=lambda e:-e[3])
             if verified:
-                explicit.append(max(verified,key=lambda e:e[3]))
+                explicit.append(verified[0])
+                proofs.extend(verified[1:])
                 continue
             if pair in REVIEWED_OUT:
                 continue
-            score = float(matrix[i][j])
+            score = float(matrix[rows[i]][rows[j]])
             shared = sorted((d for d in deps[i] & deps[j] if freq[d]<=5 and d not in COMMON),
                             key=lambda d:(freq[d],d))
             common = sorted(signals[a['id']] & signals[b['id']])
@@ -188,7 +216,7 @@ def build(docs, similarity):
     # or between two clients of the same tool. Their actual paths already exist.
     consumers = {}
     for a,b,kind,*_ in explicit:
-        if kind in ('uses','depends','optional','part'):
+        if kind in ('uses','imports','depends','optional','part'):
             consumers.setdefault(a,set()).add(b)
     integrations = {d['id'] for d in docs if d['id'] in consumers and
                     (d['id'].endswith(('-action','-leaderboard','-demo-agent')) or
@@ -204,26 +232,46 @@ def build(docs, similarity):
             continue
         degree.update([a,b])
         selected.append(link)
-    return {'topics':topics,'edges':explicit+selected,'concepts':concepts,
-            'systems':ecosystems(docs,fields,explicit)}
+    systems = ecosystems(docs,fields,explicit+proofs)
+    for d,m in zip(docs,manifests):
+        if 'pip:albumentationsx' in m.get('pip',(None,set()))[1]:
+            line = package_line(d['files']['pyproject.toml'],'pip','albumentationsx')
+            if line:
+                explicit.append([d['id'],'albumentations-team/AlbumentationsX','depends',100,'pyproject.toml',line])
+        if d['id']=='ajpegli':
+            readme = d['files'].get('README.md','')
+            hit = re.search(r'Google jpegli',readme,re.I)
+            if hit:
+                explicit.append(['ajpegli','google/jpegli','uses',97,'README.md',readme.count('\n',0,hit.start())+1])
+    if 'Albumentations' in systems and any(e[1]=='albumentations-team/AlbumentationsX' for e in explicit):
+        systems['Albumentations'].insert(0,'albumentations-team/AlbumentationsX')
+    return {'topics':topics,'edges':explicit+selected,'proofs':proofs,'stubs':stubs,
+            'concepts':concepts,'systems':systems}
 
 
 # Block weak shortcuts and false positives, but allow future explicit evidence.
 REVIEWED_OUT = {frozenset(pair.split()) for pair in (
-    'axiom-lct-fsp agents-forum', 'web-dev modelling_labs', 'axiom-prompt-lab AI-Talks',
+    'orbit parallel-worlds','yu parallel-worlds','yu geniza','blackhole orbit','blackhole kosarevsky.dev',
+    'legato anima-dao','legato music-fest','agent-arch agent-reliability-benchmark',
+    'axiom-prompt-lab agent-anvil','axiom-lct-fsp agents-forum', 'web-dev modelling_labs', 'axiom-prompt-lab AI-Talks',
     'axiom-prompt-lab axiom', 'axiom-prompt-lab axiom-edge', 'anima-dao animo',
     'agent-anvil-demo-agent agent-anvil-action', 'agent-anvil-leaderboard agent-anvil-action',
     'aximo-voice animo', 'animadao-core animadao-action','laconian agent-reliability-benchmark',
 )}
 COMMON = set(('npm:react npm:react-dom npm:lucide-react npm:vite npm:typescript npm:next '
-              'pip:ty pip:pytest-cov pip:openai pip:ruff pip:mypy pip:click pip:requests pip:httpx pip:numpy pip:pydantic pip:pytest pip:packaging '
+              'pip:streamlit pip:ty pip:pytest-cov pip:openai pip:ruff pip:mypy pip:click pip:requests pip:httpx pip:numpy pip:pydantic pip:pytest pip:packaging '
               'cargo:serde cargo:serde_json cargo:tokio cargo:anyhow cargo:clap').split())
 MANIFEST = {'pip':'pyproject.toml','npm':'package.json','cargo':'Cargo.toml'}
 
 
 def package_line(text, ecosystem, name):
     word = re.escape(name) if ecosystem!='pip' else r'[-_.]+'.join(map(re.escape,name.split('-')))
+    section = ''
     for number,line in enumerate(text.splitlines(),1):
+        if line.startswith('['):
+            section = line.strip()
+        if ecosystem=='pip' and section=='[project]' and re.match(r'^\s*(?:description|name|keywords|readme)\s*=',line):
+            continue
         if not line.lstrip().startswith('#') and re.search(r'(?<![\w.-])'+word+r'(?![\w.-])',line,re.I):
             return number
     return None
@@ -287,20 +335,45 @@ def reference(src, target, manifest, deps, names, source):
 CONCEPTS = {
     'Language models': ('fortran axiom-edge AI-Talks',r'language model|языков\w* модел'),
     'Agent design': ('agent-arch agent-patterns-site herdr search-arch axiom',r'agent (?:architecture|design|workflows)|архитектур\w* агент'),
-    'Agent evaluation': ('agent-reliability-benchmark agent-anvil laconian axiom-prompt-lab',r'agent anvil|agent eval|оценк\w* агент'),
+    'Agent evaluation': ('agent-reliability-benchmark agent-anvil agent-anvil-action agent-anvil-demo-agent agent-anvil-leaderboard',r'agent eval|оценк\w* агент'),
+    'Agent reliability': ('agent-anvil agent-reliability-benchmark agent-arch',r'agent reliability|надёжност\w* агент'),
+    'Prompt engineering': ('laconian axiom-prompt-lab',r'prompt engineering|инжиниринг промптов'),
     'Local inference': ('axiom-edge animo aximo',r'local (?:inference|llms?|tts)|on device llm|локальн\w+ модел'),
     'Voice interfaces': ('animo aximo aximo-voice',r'speech to text|text to speech|voice synthesis|синтез реч'),
     'Image processing': ('albu-mcp albu-tta ajpegli opencv_labs',r'albumentationsx?|image augmentation|opencv|обработк\w+ изображен'),
-    'Space & time': ('blackhole orbit',r'solar system|black holes?|чёрн\w+ дыр|космолог'),
-    'Cultural history': ('yu cha geniza parallel-worlds keys-214',r'civilizations|cultural history|манускрипт|цивилизац'),
+    'Space & physics': ('blackhole orbit',r'solar system|black holes?|чёрн\w+ дыр|космолог'),
+    'Cultural history': ('yu cha geniza parallel-worlds',r'civilizations|cultural history|манускрипт|цивилизац'),
     'Software testing': ('streamsplit shapewitness agent-anvil',r'property based testing|regression testing|тестировани\w* по\b'),
     'Dependency analysis': ('AnimaDao animadao-core animadao-action',r'dependency health|dependency analysis|анализ зависимост'),
-    'Music': ('anima-dao music-fest legato',r'\b(?:music composition|songs|violin|музык\w*)\b'),
+    'Music': ('anima-dao legato',r'\b(?:music composition|songs|violin|музык\w*)\b'),
     'Agent games': ('agent-alibi agents-salvo',r'agent mode|human and ai player'),
-    'Data pipelines': ('dbt_duckdb airflow-s dtc-de',r'data pipeline|data engineering|\betl\b'),
+    'Data pipelines': ('dtc-de aqualisys',r'data pipeline|data engineering|\betl\b'),
+    'Browser games': ('a-move-ago agents-salvo agent-alibi zero-corpus auric astro-courier absolutkus td',r'browser game|браузерн\w+ игр'),
+    'Puzzle & strategy': ('a-move-ago agents-salvo td',r'chess|puzzle game|tower defense'),
+    'Narrative worlds': ('zero-corpus future agent-alibi',r'branching narrative|сюжетн\w+ хоррор'),
+    'Arcade games': ('spherical-snake astro-courier auric absolutkus td',r'arcade game|platformer'),
+    'Chinese culture': ('yu cha keys-214',r'kangxi|yunnan|китайск\w+ культур'),
+    'Interactive visualization': ('blackhole orbit parallel-worlds kosarevsky.dev',r'interactive visualization|интерактивн\w+ визуализац'),
+    'Computer vision': ('bmstu_BGQW zebrate ajpegli opencv_labs albu-mcp albu-tta',r'computer vision|deepfake|cyclegan'),
+    'Developer productivity': ('lifeboat ignoreimpact herdr axiom',r'developer productivity|coding workflow'),
+    'Rust & Python': ('aif-core animadao-core',r'pyo3|rust bindings for python'),
+    'Data validation': ('shapewitness aqualisys aif aif-core streamsplit',r'data validation|schema inference'),
+    'Django apps': ('dentist edu_blog music-fest',r'\bdjango\b'),
+    'Streamlit apps': ('AI-Talks db_cp spherical-snake zebrate video_downloader music-fest',r'\bstreamlit\b'),
+    'Text processing': ('clipy algo',r'text processing|word count'),
+    'Programming exercises': ('algo geekbrains jun hw_golang trix web-dev',r'programming exercises|домашние задания курса'),
+    'Agent collaboration': ('agents-forum agent-alibi herdr',r'multi agent collaboration|agent collaboration'),
+    'Service deployment': ('airflow-s music-fest web-dev',r'deploy with docker compose'),
+    'Network programming': ('networks smtp_client highload_server',r'network programming|сетев\w+ программирован'),
+    'Data collection': ('parsers video_downloader',r'web scraping|web crawler'),
+    'Data science': ('myODS dtc-de aqualisys',r'data science|exploratory data analysis'),
+    'Deep learning': ('bmstu_BGQW zebrate',r'deep learning|глубок\w+ обучен'),
     'Modelling': ('math_modelling modelling_labs',r'mathematical modelling|математическ\w* моделирован'),
 }
 SYSTEMS = {
+    'Agent Architecture': ('agent-arch agent-patterns-site search-arch herdr',r'\bagent architecture book\b'),
+    'Interactive Games': ('a-move-ago agent-alibi agents-salvo zero-corpus auric astro-courier absolutkus td spherical-snake',r'browser game|arcade game'),
+    'AIF': ('aif aif-core',r'\binterface foundry\b'),
     'Agent Anvil': ('agent-anvil',r'\bagent anvil\b'),
     'AnimaDao': ('AnimaDao animadao-core animadao-action',r'\banimadao\b'),
     'Voice AI': CONCEPTS['Voice interfaces'],
@@ -330,7 +403,7 @@ def discover_topics(concepts,docs):
             if re.fullmatch('[a-z]{3,}(-[a-z]{3,}){1,2}',tag) and len(tag)<=23:
                 labels.setdefault(tag,[]).append(doc['id'])
     for tag,ids in sorted(labels.items(),key=lambda item:(-len(item[1]),item[0])):
-        if len(concepts)>=18:
+        if len(concepts)>=38:
             break
         if len(ids)<2 or any(set(ids)<=set(group) for group in concepts.values()):
             continue
@@ -344,7 +417,7 @@ def ecosystems(docs,fields,edges):
     assigned = {id for ids in groups.values() for id in ids}
     for d in docs:
         root = d['id']
-        neighbors = {a for a,b,kind,*_ in edges if b==root and kind in ('uses','depends','optional','part','implements')}
+        neighbors = {a for a,b,kind,*_ in edges if b==root and kind in ('uses','imports','depends','optional','part','implements')}
         if root=='iu7':
             neighbors.update(b if a==root else a for a,b,*_ in edges if root in (a,b))
         if not neighbors:
@@ -358,4 +431,19 @@ def ecosystems(docs,fields,edges):
         if family:
             groups[family].extend(fresh)
             assigned.update(fresh)
+    # Unassigned, densely linked projects can form new communities even if no
+    # single component has two direct consumers. Never infer an edge from a cluster.
+    import networkx as nx
+    graph = nx.Graph()
+    for a,b,kind,weight,*_ in edges:
+        if a not in assigned and b not in assigned and kind not in ('similar','stack'):
+            graph.add_edge(a,b,weight=weight)
+    if graph.size():
+        for members in nx.community.louvain_communities(graph, seed=42):
+            sub = graph.subgraph(members)
+            if len(members)<3 or nx.density(sub)<.6:
+                continue
+            center = min(members,key=lambda n:(-sub.degree(n),n))
+            name = next(d['name'] for d in docs if d['id']==center)
+            groups.setdefault(name+' network',sorted(members))
     return {label:ids for label,ids in groups.items() if len(ids)>1}

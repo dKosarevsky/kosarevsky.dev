@@ -1,5 +1,5 @@
 import { projects, filterProjects } from './projects.js';
-import { initMultiverse } from './multiverse.js';
+import { initMultiverse, destinations } from './multiverse.js';
 
 const $ = (selector) => document.querySelector(selector);
 const $$ = (selector) => [...document.querySelectorAll(selector)];
@@ -165,13 +165,26 @@ addEventListener('scroll', () => {
 renderProjects();
 renderMotion();
 updateProgress();
-multiverse = initMultiverse($('#multiverse'), { motion: motionEnabled });
+const gateway = $('#node-atlas');
+let landing;
+function onArrival(name,system,color) {
+  landing = {name,system,color};
+  gateway.textContent = 'Explore '+system+' ↘';
+  gateway.style.setProperty('--signal',color);
+  atlas?.arrive(landing);
+}
+gateway.onclick = () => {
+  if (landing) atlas?.arrive(landing);
+  else onArrival('Lattice',...destinations[0]);
+};
+multiverse = initMultiverse($('#multiverse'), { motion: motionEnabled, onArrival });
 
 const mapHost = $('#atlas');
 async function loadAtlas() {
   try {
     const { initAtlas } = await import('./atlas.js');
     atlas = initAtlas(mapHost, projects, motionEnabled);
+    if (landing) atlas.arrive(landing);
   } catch (error) {
     console.error(error);
     mapHost.querySelector('.atlas-stage').hidden = true;

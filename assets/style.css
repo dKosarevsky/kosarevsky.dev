@@ -481,9 +481,30 @@ html.motion-off { scroll-behavior: auto; }
 .atlas-time button:first-child { min-width:164px; text-align:left; }
 .atlas-time button:last-child { min-width:78px; text-align:right; }
 .atlas-caption { color:#aab5ac; font:12px/1.5 var(--mono); margin:10px 0 0; }
-.atlas-evidence { display:block; font:11px/1.5 var(--mono); padding:0 0 12px 21px; overflow-wrap:anywhere; color:#aab5ac; }
-a.atlas-evidence { color:var(--lime); }
-a.atlas-evidence:hover { text-decoration:underline; }
+#node-atlas { position:absolute; right:40px; bottom:122px; z-index:1; padding:10px 14px; background:#08100dec; border:1px solid color-mix(in srgb,var(--signal,var(--lime)) 48%,transparent); color:var(--signal,var(--lime)); border-radius:30px; font-size:12px; }
+#node-atlas:hover { box-shadow:0 0 25px #bcffa135; }
+.atlas-trails { display:flex; align-items:center; justify-content:space-between; gap:10px; padding:0 16px; border:1px solid #303934; border-bottom:none; background:linear-gradient(115deg,#121c17,#0c100f); }
+.atlas-trails button, .atlas-signal { font:12px/1.5 var(--mono); }
+.atlas-trails button { color:var(--signal,var(--lime)); }
+.atlas-trails button:hover { text-decoration:underline; }
+.atlas-signal { color:#becac4; overflow-wrap:anywhere; }
+.atlas-signal::before { content:''; display:inline-block; width:6px; height:6px; margin-right:9px; background:var(--signal,var(--lime)); box-shadow:0 0 9px var(--signal,var(--lime)); border-radius:50%; }
+.atlas-why { margin:0 0 5px 21px; font-size:14px; color:#c8d4cd; }
+.atlas-why summary,.atlas-why a { display:block; width:fit-content; cursor:pointer; padding:7px 0; font:12px/1.45 var(--mono); color:var(--lime); overflow-wrap:anywhere; }
+.atlas-why summary::before { content:'+ '; }
+.atlas-why[open] summary::before { content:'− '; }
+.atlas-why p { padding-top:5px; line-height:1.5; overflow-wrap:anywhere; }
+.atlas-why a { text-decoration:underline; }
+@media(max-width:1150px) {
+  #node-atlas { right:26px; bottom:146px; }
+}
+@media(max-width:760px) {
+  #node-atlas { right:0; bottom:143px; font-size:11px; }
+  .atlas-trails { display:block; text-align:center; padding:7px 6px 0; }
+  .atlas-trails button,.atlas-signal { display:block; width:100%; font-size:11px; }
+  .atlas-wide .atlas-trails { padding:0; }
+  .atlas-wide .atlas-signal { display:none; }
+}
 .atlas-wide .atlas-caption { margin-top:5px; }
 @media(max-width:950px) {
   .atlas-tools { display:block; padding:6px 10px; font-size:12px; }

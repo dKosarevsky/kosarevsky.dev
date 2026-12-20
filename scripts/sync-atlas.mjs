@@ -21,7 +21,9 @@ async function request(url, token) {
       });
       if (res.status === 409 && new URL(url).pathname.endsWith('/git/trees/HEAD')) return {tree:[]};
       if (!res.ok) throw new Error('HTTP ' + res.status);
-      return await res.json();
+      const body = await res.json();
+      if (body.incomplete_results === true) throw new Error('GitHub search timed out');
+      return body;
     } catch (err) {
       if (attempt === 2) throw new Error(new URL(url).hostname + ' request failed: ' + err.message);
       await delay(2000 * (attempt + 1));
@@ -108,6 +110,17 @@ function months(created, updated) {
   const month = value => /^\d{4}-(0[1-9]|1[0-2])-/.test(value) ? value.slice(0,7) : '';
   const start = month(created), last = month(updated);
   return start ? [start,last >= start ? last : ''] : [];
+}
+
+export function activityMonths(start, commits) {
+  const counts = {};
+  for (const date of commits) {
+    const month = date?.slice(0,7);
+    if (start && /^\d{4}-(0[1-9]|1[0-2])$/.test(month) && month>=start) {
+      counts[month]=(counts[month] || 0)+1;
+    }
+  }
+  return counts;
 }
 
 export async function githubIndex(sites, get, metadata = new Map()) {
@@ -203,6 +216,12 @@ async function main() {
   async function inventory(repo) {
     const tree = await request(github+'/repos/'+repo+'/git/trees/HEAD?recursive=1',GITHUB_TOKEN);
     if (tree.truncated) console.warn('Partial file inventory for '+repo);
+    if (tree.tree.length) {
+      const i = data.repos.findIndex(([owner,name])=>owners[owner]+'/'+name===repo);
+      const commits = await request(github+'/repos/'+repo+'/commits?per_page=100',GITHUB_TOKEN);
+      const counts = activityMonths(data.dates[i][0],commits.map(c=>c.commit?.committer?.date));
+      if (Object.keys(counts).length) data.dates[i].push(counts);
+    }
     return tree.tree.filter(f=>f.type==='blob').map(f=>f.path);
   }
   const documents = await collect(data,metadata,undefined,GITHUB_TOKEN ? inventory : undefined);

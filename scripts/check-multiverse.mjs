@@ -167,10 +167,16 @@ function sceneModule() {
 {
   const h = harness(), runtime = sceneModule();
   try {
-    const controller = initMultiverse(h.host, { loadScene: async () => runtime.module });
+    const arrivals=[];
+    const controller = initMultiverse(h.host, { onArrival: (...args)=>arrivals.push(args), loadScene: async () => runtime.module });
     h.intersect(true); h.step(); h.step(); await settle();
     runtime.callbacks.onReady();
-    runtime.callbacks.onStatus({ active: false, phase: 'arrive', completedCount: 1, currentUniverse: 1, destinationUniverse: 2, universeName: 'Mirror', destinationName: 'Ember' });
+    runtime.callbacks.onStatus({active:true, phase:'transfer', completedCount:0});
+    assert.equal(arrivals.length,0);
+    const arrived={ active: false, phase: 'arrive', completedCount: 1, currentUniverse: 1, destinationUniverse: 2, universeName: 'Mirror', destinationName: 'Ember' };
+    runtime.callbacks.onStatus(arrived);
+    runtime.callbacks.onStatus(arrived);
+    assert.deepEqual(arrivals,[['Mirror','Interactive Games','#9abfff']]);
     assert.equal(h.elements['[data-node-world]'].textContent, 'U—02 MIRROR');
     assert.equal(h.elements['[data-node-entry]'].textContent, '→ EMBER');
     assert.equal(h.elements['[data-node-teleport]'].getAttribute('aria-label'), 'Teleport to Ember');
