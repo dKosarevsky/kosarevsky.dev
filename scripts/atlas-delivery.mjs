@@ -1,6 +1,19 @@
 import {web} from './atlas-web.mjs';
 import {createHash} from 'node:crypto';
-import {gzipSync} from 'node:zlib';
+import {gzipSync,gunzipSync} from 'node:zlib';
+
+// The build runner keeps the complete source sample until the final
+// evidence budget is applied. Never ship this intermediate field.
+export function compact(k) {
+  if(!k.detail)return k;
+  const bytes=gzipSync(JSON.stringify(k.detail),{level:9});
+  bytes[9]=255;
+  return {...k,detail:bytes.toString('base64')};
+}
+
+export function details(value) {
+  return typeof value==='string'?JSON.parse(gunzipSync(Buffer.from(value,'base64'))):value;
+}
 
 // The public inventory has more citations and pinned commits than the seed.
 // Trim only optional witnesses, keeping distinct roles ahead of repeated ones.
@@ -57,7 +70,8 @@ function citations(evidence,tech) {
 // Changes to evidence alone must still invalidate the scheduled publication.
 export function delivery(source) {
   const line=/^export const knowledge = (.*);$/m;
-  const {revisions={},proofs,tech,detail,raw,...k}=JSON.parse(line.exec(source)[1]);
+  const {revisions={},proofs,tech,detail:stored,raw,...k}=JSON.parse(line.exec(source)[1]);
+  const detail=details(stored);
   const evidence={revisions,proofs,detail,tech:Object.fromEntries(Object.entries(tech)
     .map(([name,rows])=>[name,rows.map(([,type,file,line])=>file?[type,file,line]:[type])]))};
   k.aliases=detail?.aliases;

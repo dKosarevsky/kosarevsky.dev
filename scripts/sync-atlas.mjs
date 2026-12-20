@@ -1,7 +1,7 @@
 import { writeFile, appendFile } from 'node:fs/promises';
 import { execFileSync } from 'node:child_process';
-import { assess,stabilize } from './atlas-quality.mjs';
-import { delivery } from './atlas-delivery.mjs';
+import { assess,stabilize,routeAudit } from './atlas-quality.mjs';
+import { delivery,compact } from './atlas-delivery.mjs';
 import { paths as curated } from '../assets/atlas-data.js';
 import { collect } from './atlas-sources.mjs';
 import { pathToFileURL } from 'node:url';
@@ -144,12 +144,19 @@ export function observations(old,k,docs,month) {
   }
   k.toolsSeen=[startTools,newer];
   k.predictions={};
-  for (const {repo,id,stub} of docs) {
+  k.reviews={};
+  for (const {repo,id,stub,label} of docs) {
     if (!repo || stub) continue;
     const record=old?.predictions?.[repo];
     if (Array.isArray(record) && record.length===3 && valid(record[0]) &&
         record.slice(1).every(n=>Number.isInteger(n)&&n>=0&&n<=7)) k.predictions[repo]=record;
     else if (Object.hasOwn(k.raw||{},repo)) k.predictions[repo]=[month,k.raw[repo],k.topics[id]];
+    // Freeze the first later human judgment independently of subsequent reclassification.
+    if (!k.predictions[repo]) continue;
+    const review=old?.reviews?.[repo];
+    const group=x=>Number.isInteger(x)&&x>=0&&x<=7;
+    if(Array.isArray(review)&&valid(review[0])&&group(review[1]))k.reviews[repo]=review;
+    else if(group(label)&&record)k.reviews[repo]=[month,label];
   }
   delete k.raw;
 }
@@ -331,9 +338,9 @@ async function main() {
   observations(baseline,data.knowledge,documents,new Date().toISOString().slice(0,7));
   const reviewed=documents.filter(d=>d.label!=null && data.knowledge.predictions[d.repo]);
   console.log('First predictions now reviewed',reviewed.length,'correct',reviewed.filter(d=>data.knowledge.predictions[d.repo][2]===d.label).length);
-  const audit=assess(data.knowledge,baseline);
+  const audit=assess(data.knowledge,baseline)+' · '+routeAudit(data);
   console.log(audit);
-  const source = serialize(data);
+  const source = serialize({...data,knowledge:compact(data.knowledge)});
   if (process.argv.includes('--dry-run')) return;
   await writeFile(new URL('../assets/atlas-index.js',import.meta.url),source);
   if (process.env.GITHUB_STEP_SUMMARY || (GITHUB_EVENT_NAME === 'schedule' && GITHUB_OUTPUT)) {

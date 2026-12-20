@@ -57,7 +57,7 @@ export function drawAtlas(canvas,topics,choose,back,relations,explain,semanticZo
   let core = lens(), tint;
   let w,h,ratio, frame=0, visible=false, moving=false, last=0, time=0, start=0;
   let angle=0, tilt=0, scale=1, goal=1, velocity=0, drag, hover, picked, branch;
-  let items=topics, positions=[], hits=[], peers=[];
+  let depart,items=topics, positions=[], hits=[], peers=[];
   let panX=0, panY=0;
   const hint=canvas.parentElement.querySelector('.atlas-hint');
   const arcs=relations;
@@ -215,8 +215,8 @@ export function drawAtlas(canvas,topics,choose,back,relations,explain,semanticZo
     for (const [i,p] of points.entries()) {
       const drift = p.dense ? 0 : p.major ? 2 : 3;
       const grow=overview && !p.node.fresh ? 1 : progress;
-      p.x=cx+(p.x-cx)*grow+drift*Math.sin(time*.32+i);
-      p.y=cy+(p.y-cy)*grow+drift*Math.cos(time*.39+i);
+      p.x=(depart?.x??cx)*(1-grow)+p.x*grow+drift*Math.sin(time*.32+i);
+      p.y=(depart?.y??cy)*(1-grow)+p.y*grow+drift*Math.cos(time*.39+i);
       const lit=p.major || p===hot || p.parent===hot || p.peer || p.node.fresh;
       const faded=hot && !lit && p.parent!==hot.parent;
       ctx.globalAlpha=faded?.28:1;
@@ -416,6 +416,7 @@ export function drawAtlas(canvas,topics,choose,back,relations,explain,semanticZo
     zoom,
     tint(color) { tint=color; core=lens(color); request(); },
     show(next,focus,connections,topic,trail=null) {
+      depart=positions.find(p=>p.node && p.node===hover);
       path=trail;
       items=next; picked=focus; branch=topic; peers=connections;
       hover=null; velocity=angle=tilt=0; scale=goal=1; start=performance.now(); zoom(1);

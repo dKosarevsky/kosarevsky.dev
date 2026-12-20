@@ -25,7 +25,7 @@ export function flight(path,explain,edgeFor,ui,onExit,enabled) {
     c.save();
     c.translate(X,Y);
     // One colour per alternate walk in the route picker.
-    for(const [i,hue] of (ui.forks||[]).entries()){
+    for(const [i,[hue]] of (ui.forks||[]).entries()){
       c.save();
       c.rotate(i*2.094-.48);
       c.strokeStyle=hue;
@@ -142,6 +142,16 @@ export function flight(path,explain,edgeFor,ui,onExit,enabled) {
           c.fillRect(u,v,f*.85/end,1);
         }
         star(u,v,at===i?3:1.6,path[i].color,0,false);
+      }
+      for(const [j,[hue,ids]] of (ui.forks||[]).entries()){
+        const line=u=>[X+f*.85*(u-.5),h*.73-f*(j+1)*.044*Math.sin(Math.PI*u)];
+        c.beginPath();c.strokeStyle=hue;
+        for(let i=0;i<=40;i++)c.lineTo(...line(i/40));
+        c.stroke();
+        ids.forEach((id,i)=>{
+          if(i&&i<ids.length-1)star(...line(i/(ids.length-1)),path.some(n=>n.id===id)?1:2.4,hue,.9,false);
+        });
+        light(...line((step/end+.1*j)%1),8,hue);
       }
       light(X,Y,f*.84,color,.24);
       c.globalCompositeOperation='lighter';

@@ -133,6 +133,29 @@ def phrases(docs, fields, concepts, similarity, aliases=None):
                 a,b=term.split()
                 graph.add_edge(a,b,weight=graph.get_edge_data(a,b,{}).get('weight',0)+n)
                 candidates[term][i]=max(candidates[term].get(i,0),min(2,n)+(2-rank if rank<3 else 1))
+    # Pool sparse terms only across documents, with both a shared lexical
+    # anchor and two independent embedding checks. Keep all witnesses.
+    sparse=[t for t,idx in candidates.items() if len(idx)==1 and max(idx.values())>=3
+            and len(t.split())==2 and not any(w.rstrip('s') in other or len(w)>8 and w[-8:]==other.rstrip('xs')[-8:] for w,other in [t.split(),t.split()[::-1]])
+            and not set(t.split()) & {'agent','agents','anvil','data','model','based','game','uses','used','from'}]
+    sparse=sorted(sparse,key=lambda t:(-sum(candidates[t].values()),t))[:120]
+    owners=[next(iter(candidates[t])) for t in sparse]
+    neighbors=nx.Graph()
+    if len(set(owners))>=2:
+        near=similarity(sparse)
+        for i,t in enumerate(sparse):
+            for j,s in enumerate(sparse[:i]):
+                if (owners[i]!=owners[j] and near[i][j]>=.83 and
+                        set(t.split()) & set(s.split())):
+                    neighbors.add_edge(i,j,weight=float(near[i][j]))
+        for group in sorted(nx.connected_components(neighbors),key=min):
+            if len(group)>6:
+                continue
+            center=min(group,key=lambda i:(-neighbors.degree(i,weight='weight'),sparse[i]))
+            name=sparse[center]
+            for j in sorted(group):
+                if j!=center and near[center][j]>=.83:
+                    candidates[name][owners[j]]=3
     terms=[t for t,idx in candidates.items() if 2<=len(idx)<=10 and sum(idx.values())>=4]
     if not terms:
         return {}
@@ -189,6 +212,14 @@ def phrases(docs, fields, concepts, similarity, aliases=None):
         if extra:
             concepts[target].extend(extra)
             additions.setdefault(target,[]).extend(extra)
+    if aliases is not None:
+        for i,term in enumerate(sparse):
+            if i not in neighbors or len(aliases)>=24:
+                continue
+            for j in sorted(neighbors[i]):
+                label=aliases.get(sparse[j],sparse[j].capitalize())
+                if label in additions and docs[owners[i]]['id'] in concepts[label] and label.lower()!=term:
+                    aliases.setdefault(term,label)
     return additions
 
 

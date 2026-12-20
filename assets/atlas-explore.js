@@ -11,7 +11,10 @@ export function cost([a,b,kind,weight]) {
 // Positive costs favor short, well-sourced walks. Concept hops remain possible.
 export function ranked(graph,edges=graph.edges) {
   const mode=graph.intent||'Meaning';
-  const out=[];
+  const out=[],degree=new Map();
+  if(mode==='Discovery') for(const [a,b,t] of edges) if(t!=='tech')
+    for(const id of [a,b])degree.set(id,(degree.get(id)||0)+1);
+  if(mode==='Evolution')out.clock=graph.byId;
   for(const edge of edges) {
     const [a,b,kind]=edge;
     const concept=kind==='concept',tech=kind==='tech';
@@ -31,18 +34,30 @@ export function ranked(graph,edges=graph.edges) {
     } else if(concept) {
       value+=(technical?180:0)+(broad?55:0)+(edge.source?.[0]==='a'?40:0);
     }
-    if(mode==='Discovery' && x.group!==y.group && !technical) value*=.52;
-    const at=n=>n.dates?.[0]||n.children?.map(p=>p.dates?.[0]).filter(Boolean).sort()[0];
-    const time=mode==='Evolution';
-    const left=time&&at(x),right=time&&at(y);
-    if(time && (!left || !right)) value+=90;
+    if(mode==='Discovery'){
+      value+=Math.max(0,degree.get(a)-4)**2*5+Math.max(0,degree.get(b)-4)**2*5;
+      if(x.group!==y.group && !technical)value*=.4;
+    }
+    const left=out.clock&&x.dates?.[0],right=out.clock&&y.dates?.[0];
     out.push(Object.assign([...edge],{forward:value+(left>right?110:0),backward:value+(right>left?110:0)}));
   }
   return out;
 }
 
-export function routesFrom(edges,start) {
-  const neighbors = new Map(), paths = new Map([[start,[start]]]);
+export function chronological(clock,ids) {
+  let last='';
+  for(const id of ids){
+    const n=clock.get(id);
+    if(n.hub)continue;
+    const month=n.dates?.[0];
+    if(!month || month<last)return false;
+    last=month;
+  }
+  return true;
+}
+
+export function routesFrom(edges,start,since='') {
+  const neighbors = new Map();
   for (const edge of edges) {
     const [a,b]=edge;
     if (!neighbors.has(a)) neighbors.set(a,[]);
@@ -51,24 +66,63 @@ export function routesFrom(edges,start) {
     neighbors.get(b).push([a,edge.backward??cost(edge)]);
   }
   for (const rows of neighbors.values()) rows.sort(([a],[b])=>a<b?-1:a>b?1:0);
+  const clock=edges.clock;
+  function walk(strict) {
+  const paths=new Map([[start,[start]]]);
   const costs = new Map([[start,0]]), pending = new Set([start]);
   while (pending.size) {
     let last;
     for (const id of pending) if (last===undefined || costs.get(id)<costs.get(last)) last=id;
     pending.delete(last);
-    for (const [next,step] of neighbors.get(last) || []) {
+    function relax(next,step,via){
       const cost=costs.get(last)+step;
-      if (cost >= (costs.get(next) ?? Infinity)) continue;
+      if (cost >= (costs.get(next) ?? Infinity)) return;
+      const path=paths.get(last);
+      if(strict&&!clock.get(next).hub){
+        const date=clock.get(next).dates?.[0];
+        if(!date||date<(clock.get(last).dates?.[0]||since))return;
+      }
       costs.set(next,cost);
-      paths.set(next,[...paths.get(last),next]);
-      pending.add(next);
+      paths.set(next,via?[...path,via,next]:[...path,next]);
+      if(!strict||!clock.get(next).hub)pending.add(next);
+    }
+    for(const [next,step] of neighbors.get(last)||[]){
+      relax(next,step);
+      // A shared idea is a transparent hop. Its oldest member must not date it.
+      if(strict && clock.get(next).hub)
+        for(const [dest,w] of neighbors.get(next))relax(dest,step+w,next);
     }
   }
   return paths;
+  }
+  const result=walk(false);
+  if(clock && (clock.get(start)?.hub||clock.get(start)?.dates?.[0]))
+    for(const [id,path] of walk(true))result.set(id,path);
+  return result;
 }
 
 export function route(edges,start,end) {
   return routesFrom(edges,start).get(end) || [];
+}
+
+// The overview keeps the full inventory. A destination gets only walks
+// allowed by the chosen priority, sorted by their real traversal costs.
+export function destinations(graph,portals) {
+  const edges=ranked(graph),costs=new Map();
+  for(const e of edges) {
+    costs.set(e[0]+'|'+e[1],e.forward);
+    costs.set(e[1]+'|'+e[0],e.backward);
+  }
+  const price=({path:p})=>p.slice(1).reduce((s,v,i)=>s+costs.get(p[i]+'|'+v),0)
+    +(edges.clock&&!chronological(edges.clock,p)?10000:0);
+  const out=[];
+  for(const [target,choices,weight] of portals) {
+    const eligible=choices.filter(c=>Number.isFinite(price(c))&&(graph.intent!=='Meaning'||c.tier<2));
+    if(!eligible.length) continue;
+    if(graph.intent!=='Meaning')eligible.sort((a,b)=>price(a)-price(b));
+    out.push([target,eligible,weight]);
+  }
+  return graph.intent==='Meaning'?out:out.sort((a,b)=>price(a[1][0])-price(b[1][0]));
 }
 
 // Favor short bridges across disciplines, never jump across a missing edge.
@@ -157,7 +211,12 @@ export async function why(panel,edge,byId,el) {
     const [source,file]=edge.source||[];
     const role=data?.detail?.roles[y]?.[edge.slot]||'Project';
     const hit=data?.detail?.features[a]?.[y];
-    const tag=kind==='tech'?role+' · '+({test:'Test import',tree:'File',language:'GitHub language',import:'Code import',manifest:'Manifest',description:'Author description'})[source]:
+    const conflict=kind==='tech' && data?.detail?.conflicts?.[a]?.[y];
+    if(conflict){
+      panel.append(el('small','Review · README may contradict the sample'));
+      proof(a,'README.md',conflict);
+    }
+    const tag=kind==='tech'?role+' · '+(source==='import'||source==='test'?'Observed':source==='manifest'?'Declared':'Indicative')+' · '+({test:'Test import',tree:'File',language:'GitHub language',import:'Code import',manifest:'Manifest',description:'Author description'})[source]:
       kind==='concept'?hit?.[2]||origin(source):verb || kind==='course'?'Source-backed':kind==='similar'?'Inferred':kind==='domain'?'Handpicked':kind==='stack'?'Shared package':'Shared topic';
     if (last!==reason) panel.append(el('p',reason+'.'),el('small',tag+(['concept','tech'].includes(kind)?'':kind==='domain'?' · suggested reading':' · evidence '+weight+'/100')));
     last=reason;
@@ -228,6 +287,20 @@ export function ask(graph,q) {
   const named=rooms.filter(h=>tokenize(h.name).every(w=>terms.includes(w)))
     .sort((a,b)=>q.indexOf(a.name.toLowerCase())-q.indexOf(b.name.toLowerCase()));
   const paths=ranked(graph);
+  if (/connect|between|relat|link|from|journey|reach/.test(q)) {
+    const clean=s=>' '+s.toLowerCase().replace(/[^a-z0-9]+/g,' ').trim()+' ';
+    const query=clean(q),hits=[];
+    for(const n of graph.roots) if(n.role) for(const key of [n.name,n.id]){
+      const word=clean(key),at=query.indexOf(word);
+      if(at>=0 && word.length>3)hits.push({n,at,end:at+word.length-1});
+    }
+    hits.sort((a,b)=>a.at-b.at||b.end-a.end);
+    const a=hits[0],b=hits.find(h=>h.at>=a.end && h.n!==a.n);
+    if(b){
+      const walk=route(paths,a.n.id,b.n.id);
+      return {walk,items:walk.map(id=>graph.byId.get(id)),note:walk.length?'Open a step to inspect the connection.':'No path here. Try Meaning at Present.'};
+    }
+  }
   let walk=[],note;
   const tech=named.filter(h=>h.kind==='Technology');
   if (tech.length>1 && /combine|both|together|\band\b/.test(q)) {
@@ -292,45 +365,7 @@ export function cite(panel,el,n,data,file,line) {
   panel.append(link);
 }
 
-export async function evolution(box,graph,hub,el,row,select,animate,month) {
-  const ordered=[...hub.children].sort((a,b)=>(a.dates?.[0]||'z').localeCompare(b.dates?.[0]||'z'));
-  const [base,exceptions={}]=graph.seen||[];
-  box.append(el('p','Ordered by repository creation. Seen dates record when the atlas first observed this idea in each project.'));
-  let data;
-  try { data=await sources(graph.digest); }
-  catch { citations=null;box.append(el('p','Sources unavailable.')); }
-  const parents=data?.detail?.parents||{};
-  for (const h of graph.concepts) {
-    if (parents[hub.name]===h.name || parents[h.name]===hub.name)
-      box.append(row(h,parents[h.name]===hub.name?'Narrower idea':'Broader idea'));
-  }
-  const play=el('button','Trace idea →','atlas-more');
-  box.append(play);
-  const buttons=ordered.map(n=>{
-    const first=exceptions[hub.name+'|'+n.id]||base;
-    const date=n.dates?.[0]||'Undated';
-    const btn=row(n,date+(first && (!month || first<=month)?' · Seen '+first:''));
-    box.append(btn);
-    const hit=data?.detail?.features[n.id]?.[hub.name];
-    const edge=graph.edges.find(e=>e[0]===n.id && e[1]===hub.id);
-    box.append(el('small',hit?.[2]||origin(edge?.source?.[0])));
-    if (hit) cite(box,el,n,data,...hit);
-    else if (n.links.length) {
-      const link=el('a','View project ↗');link.href=n.links[0][1];box.append(link);
-    }
-    return btn;
-  });
-  let i=0;
-  play.onclick=()=>animate(()=>{
-    buttons.forEach((b,j)=>b.classList.toggle('atlas-lit',i===j));
-    select(ordered[i]);
-    play.textContent=(i+1)+' / '+ordered.length+' · '+ordered[i].name+' →';
-    i=(i+1)%ordered.length;
-    return i!==0 && box.open;
-  });
-}
-
-const origin=s=>({u:'Supporting storage',e:'TextRank + E5',a:'Curated',f:'Project files',s:'Technology',g:'GitHub topic',t:'Text match'})[s]||'Project';
+export const origin=s=>({u:'Supporting storage',e:'TextRank + E5',a:'Curated',f:'Project files',s:'Technology',g:'GitHub topic',t:'Text match'})[s]||'Project';
 
 export async function signals(box,el,node,digest) {
   try {

@@ -185,6 +185,19 @@ export function createSky(canvas,select) {
       const y=(mobile?26:0)+ch*.48+v*(h-ch-(mobile?85:62))+ch*(Math.cos(key+t*.13)*.026+pitch*(depth-.5)*.14);
       positions.set(g,{g,key,x,y,r:radius*(.67+.33*Math.min(1,Math.sqrt(g.children.length/8)))*(hot===g?1.15:1)});
     }
+    const age=moving?Math.min(1,(t-started)*1.25):1;
+    if(age===1) origin=null;
+    if(origin){
+      const scale=ctx.getTransform().a;
+      for(const p of positions.values()){
+        const last=p.g.stars.map(s=>origin.get(s.n.id)).filter(Boolean);
+        if(!last.length)continue;
+        const f=(1-age)**3;
+        p.r*=1-.5*f;
+        for(const [i,axis] of ['x','y'].entries())
+          p[axis]+=(last.reduce((v,u)=>v+u[i],0)/last.length/scale-p[axis])*f;
+      }
+    }
     const lens=!flight && positions.get(hot);
     function bend(x,y) {
       const dx=x-lens.x,dy=y-lens.y;
@@ -205,8 +218,6 @@ export function createSky(canvas,select) {
       if (flight?.playing && moving) request();
       return;
     }
-    const age=moving?Math.min(1,(t-started)*1.25):1;
-    if(age===1) origin=null;
     for (const [a,b,,,strength,key,tier] of bridges) {
       const dim=!graph.all && (tier===2 || tier===1 && hot!==a && hot!==b);
       if(dim && !graph.lanes?.has(key))continue;
@@ -246,7 +257,7 @@ export function createSky(canvas,select) {
       ctx.rotate(t*.065+turn);
       ctx.drawImage(layers.get(g.id),-r,-r,2*r,2*r);
       light(0,0,r*.52,g.color,.65);
-      for (const {n,key:k,power,born,release,angle} of g.stars) {
+      for (const {n,key:k,power,born,release,angle,spreading:starSpread} of g.stars) {
         const a=angle+noise(k+315)*.6+t*.12,d=r*(.19+.62*noise(k));
         const sx=Math.cos(a)*d,sy=Math.sin(a)*d;
         ctx.save();ctx.translate(sx,sy);ctx.rotate(-t*.065-turn);ctx.scale(1,1.7);
@@ -259,7 +270,7 @@ export function createSky(canvas,select) {
           const m=ctx.getTransform(),p=previous.get(n.id)||[];p[0]=m.e;p[1]=m.f;previous.set(n.id,p);
         }
         star(0,0,1.1+power+(born?1.3:0),g.color,power,born);
-        if (release || born) {
+        if (release || born || starSpread) {
           const wave=(t*.44+noise(k))%1;
           ctx.strokeStyle=release?'#d9ff9e':g.color;ctx.globalAlpha=1-wave;
           ctx.beginPath();ctx.arc(0,0,3+wave*r*.43,0,tau);ctx.stroke();

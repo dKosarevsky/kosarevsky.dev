@@ -73,6 +73,16 @@ export function project(graph,layer,group) {
   return view;
 }
 
+export function direct(graph,origin,i,tools){
+  if(!origin || origin.role)return tools.unexpected(graph,i,origin);
+  const pool=origin.children||[];
+  for(let j=0;j<pool.length;j++){
+    const path=tools.unexpected(graph,i,pool[(i+j)%pool.length]);
+    if(path.length)return path;
+  }
+  return [];
+}
+
 export function dna(box,graph,n,el,choose,explain,journey) {
   const hubs=[...graph.concepts,...graph.tech];
   const traits=p=>hubs.filter(h=>h.children.includes(p));
@@ -89,10 +99,16 @@ export function dna(box,graph,n,el,choose,explain,journey) {
     const common=left.filter(h=>right.includes(h));
     output.replaceChildren();
     const segments=el('div','','dna-strip');
-    segments.setAttribute('aria-hidden','true');
-    for (const h of new Set([...left,...right])) {
-      const part=el('i');
-      part.style.background=common.includes(h)?'#ccff77':left.includes(h)?'#81dafa':'#eda9ef';
+    const union=new Set([...left,...right]);
+    if(peer && union.size)output.append(el('p',Math.round(100*common.length/union.size)+'% shared · '+common.length+' of '+union.size+' traits'));
+    let i=0;
+    for (const h of union) {
+      const part=el('button'),shared=common.includes(h);
+      const y=Math.sin(++i*.72)*14;
+      part.title=h.name+' · '+(shared?'Both':left.includes(h)?n.name:peer.name);
+      part.setAttribute('aria-label',part.title);
+      part.onclick=()=>choose(h,true);
+      part.style.cssText='color:'+(shared?'#ccff77':left.includes(h)?'#81dafa':'#eda9ef')+';height:'+(shared?Math.abs(2*y)+9:9)+'px;transform:translateY('+(shared?0:left.includes(h)?y:-y)+'px)';
       segments.append(part);
     }
     output.append(segments);
@@ -131,6 +147,64 @@ function activity(g,date) {
   const sum=h=>h.children.reduce((s,n)=>s+(n.dates?.[2]?.[date]||0),0);
   const lead=g.topics.slice().sort((a,b)=>sum(b)-sum(a))[0];
   return sum(lead)?lead.name+' ('+sum(lead)+')':'No sampled commits';
+}
+
+export async function evolution({cite,sources,origin},box,graph,hub,el,row,select,animate,month) {
+  const ordered=[...hub.children].sort((a,b)=>(a.dates?.[0]||'z').localeCompare(b.dates?.[0]||'z'));
+  const [base,exceptions={}]=graph.seen||[];
+  box.append(el('p','Ordered by repository creation. Seen dates record when the atlas first observed this idea in each project.'));
+  let data;
+  try { data=await sources(graph.digest); }
+  catch { box.append(el('p','Sources unavailable.')); }
+  const parents=data?.detail?.parents||{};
+  for (const h of graph.concepts) {
+    if (parents[hub.name]===h.name || parents[h.name]===hub.name)
+      box.append(row(h,parents[h.name]===hub.name?'Narrower idea':'Broader idea'));
+  }
+  const play=el('button','Trace idea →','atlas-more');
+  box.append(play);
+  const buttons=ordered.map(n=>{
+    const first=exceptions[hub.name+'|'+n.id]||base;
+    const date=n.dates?.[0]||'Undated';
+    const btn=row(n,date+(first && (!month || first<=month)?' · Seen '+first:''));
+    box.append(btn);
+    const hit=data?.detail?.features[n.id]?.[hub.name];
+    const edge=graph.edges.find(e=>e[0]===n.id && e[1]===hub.id);
+    box.append(el('small',hit?.[2]||origin(edge?.source?.[0])));
+    if (hit) cite(box,el,n,data,...hit);
+    else if (n.links.length) {
+      const link=el('a','View project ↗');link.href=n.links[0][1];box.append(link);
+    }
+    return btn;
+  });
+  let i=0;
+  play.onclick=()=>animate(()=>{
+    buttons.forEach((b,j)=>b.classList.toggle('atlas-lit',i===j));
+    select(ordered[i]);
+    play.textContent=(i+1)+' / '+ordered.length+' · '+ordered[i].name+' →';
+    i=(i+1)%ordered.length;
+    return i!==0 && box.open;
+  });
+}
+
+function growth(x,y,key){
+  return y[key].flatMap(h=>{
+    const old=x[key].find(v=>v.id===h.id);
+    const next=old&&h.children.filter(n=>!old.children.some(p=>p.id===n.id));
+    return next?.length?[[h.name,next]]:[];
+  }).sort((a,b)=>b[1].length-a[1].length);
+}
+
+export function spread(x,y){
+  const labels=[];
+  for(const key of ['concepts','tech']){
+    const top=growth(x,y,key)[0];
+    if(!top)continue;
+    labels.push(top[0]+' → '+top[1][0].name);
+    for(const g of y.sky)for(const star of g.stars)
+      if(top[1].includes(star.n))star.spreading=true;
+  }
+  return labels.join(' · ');
 }
 
 export function compare(list,graph,month,months,slice,el) {
@@ -175,12 +249,14 @@ export function compare(list,graph,month,months,slice,el) {
     const observations=Object.entries(updates).filter(([,date])=>date>a&&date<=b);
     out.append(el('p','Reconstructed technologies · '+(added(x.tech,y.tech).join(', ')||'none')),
       el('p',start?'Tool tracking began '+start+'. New observations after baseline · '+(observations.map(([key,date])=>date+' '+key.replace('|',' / ')).join(', ')||'none'):'No tool observation history.'));
-    const spread=y.concepts.flatMap(h=>{
-      const older=x.concepts.find(v=>v.id===h.id);
-      const next=older&&added(older.children,h.children);
-      return next?.length?[h.name+' → '+next.join(', ')]:[];
-    });
-    out.append(el('p','Idea growth by repository age · '+(spread.join(' / ')||'none')));
+    for(const key of ['concepts','tech']){
+      const list=el('details');
+      const spread=growth(x,y,key);
+      list.append(el('summary',(key==='tech'?'Tool':'Idea')+' growth · '+spread.length));
+      for(const [name,nodes] of spread)
+        list.append(el('p',name+' → '+nodes.map(n=>n.name).join(', ')));
+      out.append(list);
+    }
     for (const [,u,v,on] of recorded) out.append(el('p',(on?'+ ':'− ')+u+' ↔ '+v));
   }
   first.onchange=last.onchange=update;
@@ -199,14 +275,48 @@ export function legend(graph,el,list) {
   if (text) list.append(el('p',text,'atlas-note'));
 }
 
-// Pick paths between the same two stops. Each branch omits at least one
-// traversed edge. A manual flight never starts a second animation loop.
-export function forks(select,graph,trace,tools,go) {
-  const ids=trace.map(n=>n.id),paths=[ids],edges=tools.ranked(graph);
-  for(let i=1;i<ids.length&&paths.length<4;i++){
-    const alt=tools.route(edges.filter(([a,b])=>!(a===ids[i]&&b===ids[i-1]||b===ids[i]&&a===ids[i-1])),ids[0],ids.at(-1));
-    if(alt.length>1 && alt.length<=9 && !paths.some(p=>p.join()===alt.join())) paths.push(alt);
+// Bounded Yen search. Prefix vertices cannot reappear in the spur.
+// Keep the requested flight first, even for an explicitly shared detour.
+export function parallel(graph,ids,tools){
+  const edges=tools.ranked(graph),start=ids[0],end=ids.at(-1);
+  const best=tools.route(edges,start,end);
+  if(!best.length || ids.length>24)return [ids];
+  const accepted=[best],pool=new Map();
+  const key=p=>p.join('|'),seen=new Set([key(best)]);
+  const weights=new Map();
+  for(const e of edges){
+    weights.set(key([e[0],e[1]]),e.forward);
+    weights.set(key([e[1],e[0]]),e.backward);
   }
+  const timed=edges.clock&&tools.chronological(edges.clock,best);
+  while(accepted.length<5){
+    const prev=accepted.at(-1);
+    for(let i=0;i<prev.length-1;i++){
+      const root=prev.slice(0,i),spur=prev[i];
+      const skip=accepted.filter(p=>p[i]===spur&&root.every((v,j)=>p[j]===v)).map(p=>p[i+1]);
+      const rest=edges.filter(([a,b])=>!root.includes(a)&&!root.includes(b)&&
+        !(a===spur&&skip.includes(b)||b===spur&&skip.includes(a)));
+      rest.clock=edges.clock;
+      const tail=tools.routesFrom(rest,spur,graph.byId.get(root.at(-1))?.dates?.[0]).get(end);
+      if(!tail)continue;
+      const path=root.concat(tail),k=key(path);
+      if(seen.has(k)||timed&&!tools.chronological(edges.clock,path))continue;
+      seen.add(k);
+      pool.set(path,path.slice(1).reduce((v,b,j)=>v+weights.get(key([path[j],b])),0));
+    }
+    if(!pool.size)break;
+    const next=[...pool].sort((a,b)=>a[1]-b[1])[0][0];
+    accepted.push(next);pool.delete(next);
+  }
+  const extra=accepted.filter(p=>key(p)!==key(ids)&&p.length<=Math.max(9,ids.length+3));
+  if(graph.intent==='Discovery'){
+    const overlap=p=>p.slice(1,-1).filter(v=>ids.includes(v)).length/(p.length-1);
+    extra.sort((a,b)=>overlap(a)-overlap(b));
+  }
+  return [ids,...extra.slice(0,3)];
+}
+
+export function forks(select,paths,graph,go) {
   select.replaceChildren();
   select.hidden=paths.length===1;
   const colors=['#caff74','#70ddff','#ffc480','#eda9ef'];
@@ -217,11 +327,41 @@ export function forks(select,graph,trace,tools,go) {
     select.add(opt);
   });
   select.onchange=()=>go(paths[select.selectedIndex]);
-  return colors.slice(1,paths.length);
+  return paths.slice(1).map((p,i)=>[colors[i+1],p]);
 }
 
 // Local drill-down. File satellites are views of citations. They never enter
 // graph.edges, which keeps pathfinding, sharing and galaxy counts unchanged.
+async function excerpt(code,el,n,pack,{file,line}){
+  const sha=pack.revisions[n.id];
+  if(!line || !/^[a-f0-9]{40}$/.test(sha))return;
+  const btn=el('button','Read line '+line,'atlas-more');
+  code.append(btn);
+  btn.onclick=async()=>{
+    btn.disabled=true;
+    try{
+      const r=await fetch('https://raw.githubusercontent.com/'+n.repo+'/'+sha+'/'+file.split('/').map(encodeURIComponent).join('/'),{credentials:'omit',referrerPolicy:'no-referrer',signal:AbortSignal.timeout(7000)});
+      if(!r.ok)throw Error();
+      const reader=r.body.getReader(),decoder=new TextDecoder();
+      let text='';
+      try{
+        while(text.length<65536){
+          const {done,value}=await reader.read();
+          if(done)break;
+          text+=decoder.decode(value,{stream:true});
+          if(text.split('\n').length>line+2)break;
+        }
+      }finally{reader.cancel();}
+      const rows=text.split('\n');
+      if(rows.length<line)throw Error();
+      const pre=el('pre');
+      for(let i=Math.max(1,line-2);i<=Math.min(rows.length,line+2);i++)
+        pre.append(el(i===line?'mark':'span',i+'  '+rows[i-1].slice(0,240)+'\n'));
+      btn.replaceWith(pre);
+    }catch{btn.textContent='Preview unavailable · use GitHub above';}
+  };
+}
+
 export function system({graph,n,el,list,nav,view,tools,row,choose,close}) {
   const colors=['#91e6ff','#caff83','#fbb3ec'];
   const code=el('div','','atlas-why');
@@ -245,7 +385,7 @@ export function system({graph,n,el,list,nav,view,tools,row,choose,close}) {
     const at=stack.at(-1);
     const title=at?.name||home.name;
     nav.replaceChildren(back,el('span',at?'Project / '+title:'Project system'));
-    back.focus({preventScroll:true});
+    if(!document.activeElement.matches('canvas'))back.focus({preventScroll:true});
     code.replaceChildren();
     list.replaceChildren(el('p',n.name+(at?' / '+title:''),'atlas-note'),code);
     list.scrollTop=0;
@@ -311,7 +451,8 @@ export function system({graph,n,el,list,nav,view,tools,row,choose,close}) {
         code.append(el('p',at.note||'Source file'));
         tools.cite(code,el,n,pack,at.file,at.line);
         if(at.target) tools.cite(code,el,n,pack,at.target);
-        code.querySelector('a')?.focus({preventScroll:true});
+        excerpt(code,el,n,pack,at);
+        if(!document.activeElement.matches('canvas'))code.querySelector('a')?.focus({preventScroll:true});
         return;
       }
       const files=[];
@@ -347,7 +488,7 @@ export function system({graph,n,el,list,nav,view,tools,row,choose,close}) {
   draw();
   return {zoom(inward,hot){
     if(!inward)return up();
-    if(stack.at(-1)?.file)code.querySelector('a')?.focus();
+    if(stack.at(-1)?.file)code.querySelector('button')?.click();
     else (hot?.visit?hot:page[0])?.visit();
   }};
 }

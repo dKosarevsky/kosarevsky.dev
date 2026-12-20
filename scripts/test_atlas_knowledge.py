@@ -387,3 +387,30 @@ class IntelligenceTest(unittest.TestCase):
         aliases={}
         phrases(docs,[evidence(d) for d in docs],{'Reef survey':['a','c']},high,aliases)
         self.assertEqual(aliases['reef surveys'],'Reef survey')
+
+    def test_new_phrases_need_a_shared_anchor_and_high_similarity(self):
+        from atlas_discovery import phrases
+        high=lambda t:[[.93]*len(t) for _ in t]
+        docs=[doc(id) for id in 'ab']
+        def find(a,b,score=high):
+            return phrases(docs,[[a],[b]],{},score)
+        self.assertEqual(list(find('coastal mapping','coastal surveys').values()),[['a','b']])
+        self.assertFalse(find('coastal mapping','reef surveys'))
+        self.assertFalse(find('coastal mapping','coastal surveys',matrix))
+        self.assertFalse(find('albumentations augmentation','albumentationsx augmentation'))
+
+    def test_negative_readme_keeps_code_and_marks_line(self):
+        a=doc('one')
+        a['files']={'main.py':'import numpy','README.md':'Tools\nNo longer uses NumPy.'}
+        data=build([a],matrix)
+        self.assertEqual(data['detail']['conflicts'],{'one':{'NumPy':2}})
+        self.assertEqual(data['tech']['NumPy'][0][2],'main.py')
+
+    def test_local_module_paths_and_lazy_imports(self):
+        from atlas_semantics import module_edges
+        files={'pkg/run.py':'from . import other','pkg/other.py':'',
+               'src/app.ts':"const view = import('./view')",'src/view/index.ts':'',
+               'src/main.rs':'use crate::store::open;', 'src/store.rs':''}
+        self.assertEqual(list(module_edges(files)),[
+            ['pkg/run.py',1,'pkg/other.py'],['src/app.ts',1,'src/view/index.ts'],
+            ['src/main.rs',1,'src/store.rs']])

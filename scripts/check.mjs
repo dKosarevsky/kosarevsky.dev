@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import {details} from './atlas-delivery.mjs';
 import { readFile, readdir, stat, access } from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
 import path from 'node:path';
@@ -47,7 +48,7 @@ for (const [a,b,kind,,file,line] of [...knowledge.edges,...knowledge.proofs]) {
 assert.equal(knowledge.sections.length,Object.keys(knowledge.concepts).length);
 assert.equal(knowledge.types.length,knowledge.sections.length);
 assert.match(knowledge.types,/^[dcarpfvbmt]+$/);
-for (const [id,links] of Object.entries(knowledge.detail.modules)) {
+for (const [id,links] of Object.entries(details(knowledge.detail).modules)) {
   assert.ok(atlasIds.has(id) && links.length<=4);
   for (const [file,line,target] of links) {
     assert.ok(file!==target && Number.isInteger(line) && line>0);
