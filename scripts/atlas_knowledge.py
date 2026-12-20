@@ -200,6 +200,7 @@ def build(docs, similarity, curated=()):
     discover_topics(concepts,docs)
     tagged=sorted(set(concepts)-defined)
     signals = {d['id']:{c for c,ids in concepts.items() if d['id'] in ids} for d in docs}
+    readmes={d['id']:list(public_lines(d['files'].get('README.md','')))[:350] for d in docs}
     docs=[{**d,'files':{p:'\n'.join(affirmative('\n'.join(public_lines(s)))) if p.endswith('.md') else s
                        for p,s in d['files'].items()}} for d in docs]
     # Pre-filter candidate pairs before scanning individual reference lines.
@@ -308,7 +309,7 @@ def build(docs, similarity, curated=()):
     auto = phrases(docs,fields,concepts,similarity,aliases)
     for label,ids in auto.items():
         origins[label].update(dict.fromkeys(ids,'e'))
-    detail=enrich(docs,concepts,origins,tech,witnesses)
+    detail=enrich(docs,concepts,origins,tech,witnesses,readmes)
     sections=hierarchy(concepts)
     detail['parents']=ontology(concepts,sections)
     detail['aliases']=aliases

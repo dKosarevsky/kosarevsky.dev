@@ -274,7 +274,7 @@ test('the verified book mirror shares a star only while its domain is public',()
 
 import { alternative, validWalk } from '../assets/atlas-explore.js';
 import { knowledge } from '../assets/atlas-index.js';
-import { delivery } from './atlas-delivery.mjs';
+import { delivery,compact,details } from './atlas-delivery.mjs';
 
 test('ranked paths and all portal alternatives are invariant to member order in every month',()=>{
   const nodes=makeAtlas(projects);
@@ -329,6 +329,9 @@ test('keep first observed months and original blind predictions only for public 
   observations(k,next,[{id:'a',repo:'o/a',label:3}],'2026-03');
   assert.deepEqual(next.seen,['2026-02',{'A|y':'2026-03'}]);
   assert.deepEqual(next.predictions,{'o/a':['2026-02',2,1]});
+  const revised={concepts:{}};
+  observations(next,revised,[{id:'a',repo:'o/a',label:2}],'2026-04');
+  assert.deepEqual(revised.reviews,{'o/a':['2026-03',3]});
   const removed={concepts:{}};
   observations(next,removed,[],'2026-04');
   assert.deepEqual(removed.predictions,{});
@@ -519,4 +522,51 @@ test('large evidence sets shed redundant citations without weakening primary evi
   assert.deepEqual(pack.detail.more[first],more[first]);
   assert.deepEqual(pack.proofs,k.proofs);
   assert(Object.keys(pack.detail.more).length<Object.keys(more).length);
+});
+
+import * as routing from '../assets/atlas-explore.js';
+import {direct,parallel} from '../assets/atlas-layers.js';
+
+test('Evolution prefers an available chronology even over a much shorter detour',()=>{
+  const byId=new Map(['a','b','c','d','e','f','g','h'].map((id,i)=>[id,{id,dates:['202'+i+'-01']}]));
+  const edges=['ab','bc','cd','de','ef','fg','ah','hg'].map(([a,b])=>[a,b,'ref',90]);
+  const graph={byId,edges,intent:'Evolution'};
+  assert.deepEqual(route(ranked(graph),'a','g'),[...'abcdefg']);
+  assert.deepEqual(route(ranked(graph),'g','a'),[...'gha']);
+  assert.equal(routing.chronological(byId,[...'gha']),false);
+});
+
+test('parallel paths can share a mandatory trunk and never invent a jump',()=>{
+  const byId=new Map([...'abcdef'].map(id=>[id,{id}]));
+  const edges=['ab','bc','bd','be','cf','df','ef'].map(([a,b])=>[a,b,'ref',90]);
+  const paths=parallel({byId,edges},[...'abcf'],routing);
+  assert.equal(new Set(paths.map(p=>p.join(''))).size,3);
+  assert(paths.every(p=>validWalk(edges,p)&&p[0]==='a'&&p.at(-1)==='f'));
+});
+
+test('director follows a selected interest and questions identify both named projects',()=>{
+  const g=galaxies(snapshot(makeAtlas(projects)));
+  const path=ask(g,'How is Agent Anvil related to Agent Architecture?').walk;
+  assert.equal(path[0],'agent-anvil');
+  assert.equal(path.at(-1),'agent-arch');
+  assert(validWalk(g.edges,path));
+  const start=g.byId.get('agent-anvil');
+  for(const intent of ['Meaning','Discovery','Engineering','Evolution','Evidence']){
+    g.intent=intent;
+    const edges=ranked(g);
+    const tour=direct(g,start,0,routing);
+    assert.equal(tour[0],start.id);
+    assert(validWalk(edges,tour));
+    for(const p of parallel(g,tour,routing)){
+      assert(validWalk(edges,p));
+      assert.equal(p.at(-1),tour.at(-1));
+    }
+  }
+});
+
+test('compressed runner sample produces exactly the same public assets',()=>{
+  const k={...knowledge,detail:details(knowledge.detail)};
+  const packed=compact(k);
+  assert.deepEqual(details(packed.detail),k.detail);
+  assert.deepEqual(delivery(serialize({knowledge:k})),delivery(serialize({knowledge:packed})));
 });

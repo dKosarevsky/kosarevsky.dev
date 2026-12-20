@@ -74,11 +74,12 @@ def role(name, row, doc):
     return 'Declared' if origin=='manifest' else 'Project'
 
 
-def enrich(docs, concepts, origins, tech, witnesses=None):
+def enrich(docs, concepts, origins, tech, witnesses=None, readmes=None):
     signals = defaultdict(dict)
     features = {}
     modules={}
     more={}
+    conflicts={}
     if witnesses is None:
         witnesses=defaultdict(list)
     for doc in docs:
@@ -177,7 +178,11 @@ def enrich(docs, concepts, origins, tech, witnesses=None):
             primary=rest[0] if rest else ''
             seen={primary}
             others=[]
-            for source,path,line in sorted(witnesses[key,name],key=lambda row:row[0]!="test"):
+            # Prefer new roles to more examples of the same use.
+            def priority_of(row):
+                tag=role(name,row,by_id[key])
+                return (tag==roles[name][i],row[0]!='test',row[0]=='manifest')
+            for source,path,line in sorted(witnesses[key,name],key=priority_of):
                 if path in seen:
                     continue
                 seen.add(path)
@@ -187,9 +192,16 @@ def enrich(docs, concepts, origins, tech, witnesses=None):
                 others.append([path,line,tag])
                 if len(others)>=2:
                     break
+            # A negative statement alongside implementation evidence needs
+            # review, not automatic removal. Only store the location.
+            if origin in ('import','manifest','test') and len(name)>2:
+                for line_num,text in enumerate((readmes or {}).get(key,[]),1):
+                    if re.search(r'\b(?:no longer uses?|does not (?:use|require)|removed support for|without|deprecated|dropped)\s+(?:the\s+)?'+re.escape(name)+r'(?!\w)',text,re.I):
+                        conflicts.setdefault(key,{})[name]=line_num
+                        break
             if others:
                 more.setdefault(key,{})['Technology:'+name]=others
-    return dict(features=features,roles=roles,modules=modules,more=more)
+    return dict(features=features,roles=roles,modules=modules,more=more,conflicts=conflicts)
 
 
 def ontology(concepts, sections):

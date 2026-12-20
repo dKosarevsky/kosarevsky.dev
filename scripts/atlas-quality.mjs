@@ -57,3 +57,57 @@ export function assess(k,previous) {
     'Stable families (Jaccard ≥ 0.8) '+same+'/'+Object.keys(old).length
   ].join(' · ');
 }
+
+import {makeAtlas,snapshot} from '../assets/atlas-data.js';
+import {projects} from '../assets/projects.js';
+import {galaxies} from '../assets/atlas-space.js';
+import {ranked,routesFrom,chronological,destinations} from '../assets/atlas-explore.js';
+
+// Offline diagnostics use the same paths and date semantics as the site.
+// No scores for unlabelled recommendations, no invented project links.
+export function routeAudit(data) {
+  const k=data.knowledge,g=galaxies(snapshot(makeAtlas(projects,data),null,k));
+  const nodes=g.roots.filter(n=>n.role),text=[],baseline=new Map();
+  const pairs=nodes.length*(nodes.length-1);
+  for(const intent of ['Meaning','Evidence','Engineering','Evolution','Discovery']){
+    g.intent=intent;
+    const edges=ranked(g),counts=new Map();
+    let reached=0,dated=0,forward=0,novel=0,short=0;
+    for(const x of nodes){
+      const walks=routesFrom(edges,x.id);
+      for(const y of nodes){
+        const path=walks.get(y.id);
+        if(x===y||!path)continue;
+        reached++;
+        if(path.length<=5)short++;
+        const pair=x.id+'|'+y.id;
+        if(intent==='Meaning')baseline.set(pair,path.join('|'));
+        else if(baseline.get(pair)!==path.join('|'))novel++;
+        for(const id of path.slice(1,-1))counts.set(id,(counts.get(id)||0)+1);
+        if(x.dates?.[0] && x.dates[0]<y.dates?.[0]){
+          dated++;
+          if(chronological(g.byId,path))forward++;
+        }
+      }
+    }
+    const top=g.sky.flatMap(h=>destinations(g,h.portals).slice(0,3).map(([t])=>labels.get(key(h.name,t.name))));
+    const judged=top.filter(v=>v!=null);
+    text.push(intent+' reachable '+reached+'/'+pairs+', ≤4 hops '+short+', peak transit '+Math.max(0,...counts.values())+
+      ', editorial matches '+judged.filter(Boolean).length+'/'+judged.length+' of '+top.length+
+      (intent==='Evolution'?', chronological '+forward+'/'+dated:intent==='Discovery'?', different from Meaning '+novel:''));
+  }
+  const gaps=[];
+  for(const [i,a] of nodes.entries())for(const b of nodes.slice(i+1)){
+    if(g.edges.some(([x,y])=>x===a.id&&y===b.id||x===b.id&&y===a.id))continue;
+    const shared=h=>h.children.includes(a)&&h.children.includes(b)&&h.children.length<=6;
+    const terms=g.concepts.filter(shared),tools=g.tech.filter(shared);
+    if(terms.length>=2||terms.length&&tools.length)
+      gaps.push([terms.length*2+tools.length,a.id,b.id]);
+  }
+  const reviews=Object.entries(k.reviews||{});
+  text.push('First raw / assisted predictions versus first review '+[1,2].map(i=>
+    reviews.filter(([repo,[,label]])=>k.predictions[repo][i]===label).length+'/'+reviews.length).join(', '));
+  text.push('README discrepancies '+Object.keys(k.detail?.conflicts||{}).length);
+  text.push('Candidates for review only '+gaps.sort((a,b)=>b[0]-a[0]).slice(0,8).map(([,a,b])=>(a+' ↔ '+b).replace(/[^\w. ↔/-]/g,'')).join(', '));
+  return text.join(' · ');
+}

@@ -79,9 +79,12 @@ def module_edges(files):
             except (SyntaxError, ValueError, RecursionError):
                 continue
             for n in ast.walk(tree):
-                if isinstance(n,ast.ImportFrom) and n.module:
-                    root=prefix.split('/')[:len(prefix.split('/'))+1-n.level] if n.level else []
-                    targets.append(('/'.join(root+n.module.split('.')),n.lineno))
+                if isinstance(n,ast.ImportFrom):
+                    root=prefix.split('/')[:len(prefix.split('/'))+1-n.level] if n.level and prefix else []
+                    base=root+(n.module.split('.') if n.module else [])
+                    if n.module:
+                        targets.append(('/'.join(base),n.lineno))
+                    targets.extend(('/'.join(base+[v.name]),n.lineno) for v in n.names)
                 if isinstance(n,ast.Import):
                     targets.extend((v.name.replace('.','/'),n.lineno) for v in n.names)
         else:
@@ -92,7 +95,14 @@ def module_edges(files):
                     targets.append((posixpath.normpath(posixpath.join(prefix,re.sub(r'\.(js|ts|tsx|mjs|dart)$','',m[1]))),line))
                 if file.endswith('.rs') and (m:=re.match(r'\s*(?:pub )?mod (\w+);',s)):
                     targets.append((posixpath.join(prefix,m[1]),line))
-        for target,line in targets:
+                if file.endswith('.rs') and (m:=re.match(r'^\s*use (crate|self)::(\w+)',s)):
+                    targets.append((posixpath.join('src' if m[1]=='crate' else prefix,m[2]),line))
+                if file.endswith(('.ts','.js','.mjs','.tsx')):
+                    for path in re.findall(r'''(?:import|require)\(\s*['"](\.{1,2}/[\w./-]+)['"]\s*\)''',s):
+                        targets.append((posixpath.normpath(posixpath.join(prefix,re.sub(r'\.(?:js|ts|mjs|tsx)$','',path))),line))
+        for target,line in dict.fromkeys(targets):
+            if target not in paths and target+'/index' in paths:
+                target+='/index'
             if target in paths and target!=current:
                 yield [file,line,paths[target]]
 
@@ -122,7 +132,10 @@ def communities(docs,systems,concepts,edges):
             continue
         center=min(members,key=lambda n:(-group.degree(n,weight='weight'),n))
         themes=[name for name,ids in concepts.items() if members<=set(ids) and len(ids)<=len(members)+2]
-        label=min(themes,key=lambda s:(len(concepts[s]),s)) if themes else free[center]['name']
+        tokens=[re.findall('[a-z]{4,20}',free[m]['name'].lower()) for m in sorted(members)]
+        shared=set.intersection(*map(set,tokens))-{'agent','demo','test','tools','core','data','project'}
+        fallback=min(shared,key=lambda w:(-len(w),w)).capitalize() if shared else free[center]['name']
+        label=min(themes,key=lambda s:(len(concepts[s]),s)) if themes else fallback
         if label+' network' in systems:
             label=free[center]['name']
         systems.setdefault(label+' network',sorted(members))

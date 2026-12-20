@@ -645,8 +645,11 @@ body:has(.atlas-wide) { overflow: hidden; }
 .atlas-compare select {width:49%}
 .dna button {padding:4px 6px;margin:2px 2px 0 0;max-width:100%;overflow-wrap:anywhere}
 .dna p {font:12px/1.45 var(--mono);margin:10px 0 4px}
-.dna-strip {display:flex;gap:3px;height:24px;margin:6px;transform:skewX(-14deg)}
-.dna-strip i {flex:1;border-radius:2px}
+.atlas-why pre {overflow:auto;font:12px/1.7 monospace;padding:8px;background:#060915}
+.atlas-why mark {background:#c8ff64;color:#101519}
+.dna-strip {display:flex;align-items:center;height:56px;gap:2px}
+#atlas .dna-strip button {flex:1;min-width:0;min-height:0;padding:0;margin:0;border:none;border-radius:6px;background:linear-gradient(currentColor 4px,transparent 48%,currentColor calc(100% - 4px));box-shadow:0 0 8px currentColor}
+#atlas .dna-strip button:hover {outline:2px solid white}
 @media(max-width:660px){.atlas-layers{display:grid;grid-template-columns:repeat(3,1fr);padding:6px;gap:3px}.atlas-layers button{font-size:11px;padding:6px 0}.atlas-layers button:last-child{margin:0}}
 .atlas-discover [data-intent],.atlas-flight select {width:128px;color:#c8ff82;background:#101e1d;border:1px solid #39564f;padding:7px;border-radius:6px;font:12px var(--mono)}
 .atlas-flight select {display:block;max-width:70vw;width:280px;margin:0 auto 10px}

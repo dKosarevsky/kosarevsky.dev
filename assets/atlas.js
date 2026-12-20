@@ -26,7 +26,7 @@ export function initAtlas(host,projects,motion) {
   $('.atlas-controls').hidden=!sky;
   $('.atlas-layers').hidden=!sky;
   if (!sky) $('.atlas-stage').hidden=true;
-  $('.atlas-nav').textContent='Universe 7.0 · '+graph.sky.length+' galaxies';
+  $('.atlas-nav').textContent='Universe 8.0 · '+graph.sky.length+' galaxies';
   signal.textContent='Each bright star is a project. Select a galaxy.';
   list.replaceChildren();
   for (const g of graph.sky) {
