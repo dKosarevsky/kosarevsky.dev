@@ -44,7 +44,13 @@ export async function readPublic(url, html = false) {
   }
 }
 
-export async function collect(data, metadata, read = readPublic) {
+const manifests = ['README.md','package.json','pyproject.toml','Cargo.toml','action.yml','action.yaml'];
+export function sourceFiles(paths) {
+  const workflows = paths.filter(p=>/^\.github\/workflows\/[\w.-]+\.ya?ml$/.test(p)).sort().slice(0,12);
+  return [...manifests.filter(p=>paths.includes(p)), ...workflows];
+}
+
+export async function collect(data, metadata, read = readPublic, inventory) {
   const docs = makeAtlas(projects,data)
     .filter(n=>!n.parent && !['Activity','Gist','Fork'].includes(n.kind))
     .map(n => ({
@@ -56,13 +62,14 @@ export async function collect(data, metadata, read = readPublic) {
   const tasks = [];
   for (const doc of docs) {
     if (doc.repo) {
-      for (const file of ['README.md','package.json','pyproject.toml','Cargo.toml']) {
-        tasks.push(async () => {
+      tasks.push(async () => {
+        const files = inventory ? sourceFiles(await inventory(doc.repo)) : manifests;
+        for (const file of files) {
           const base = 'https://raw.githubusercontent.com/'+doc.repo+'/HEAD/';
           const text = await read(base+file);
           if (text) doc.files[file] = text;
-        });
-      }
+        }
+      });
     }
     if (doc.host && data.sites.some(s=>doc.host===s+'.kosarevsky.dev')) {
       tasks.push(async () => { doc.html = await read('https://'+doc.host+'/',true); });
@@ -72,7 +79,7 @@ export async function collect(data, metadata, read = readPublic) {
     while (tasks.length) await tasks.shift()();
   }));
   const readmes = docs.filter(d=>d.files['README.md']).length;
-  console.log('Semantic inputs: %d projects, %d READMEs, %d manifests, %d websites',docs.length,readmes,
+  console.log('Semantic inputs: %d projects, %d READMEs, %d manifests and workflows, %d websites',docs.length,readmes,
     docs.reduce((count,d)=>count+Object.keys(d.files).length,0)-readmes,docs.filter(d=>d.html).length);
   if (docs.length > 30 && readmes < 10) throw Error('Insufficient public documents for the atlas');
   return docs;

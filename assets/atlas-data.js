@@ -49,6 +49,8 @@ const paths = [
   ['AnimaDao','animadao-action','animadao-core'], ['aif','aif-core'],
   ['blackhole','orbit','kosarevsky.dev'], ['agent-alibi','agents-salvo'],
   ['legato','anima-dao','music-fest'], ['laconian','axiom-prompt-lab'],
+  ['agent-arch','agent-reliability-benchmark'], ['axiom-edge','AI-Talks'],
+  ['streamsplit','shapewitness'], ['modelling_labs','math_modelling'],
   ['dbt_duckdb','duckdb','dbt-af','airflow','airflow-s'],
 ];
 
@@ -61,36 +63,52 @@ export function connections(nodes, knowledge = index.knowledge) {
     if (!edges.has(key)) edges.set(key, [a,b,kind,weight,...detail]);
   }
   for (const edge of knowledge?.edges || []) add(...edge);
-  for (const [root,...others] of paths) for (const id of others) add(root,id,'editor',80);
+  add('smtp_client','networks','part',90);
+  add('aximo-voice','aximo','uses',90);
+  add('animo','aximo','complements',90);
+  for (const [root,...others] of paths) for (const id of others) add(root,id,'domain',80);
   return [...edges.values()].sort((a,b)=>b[3]-a[3]);
 }
 
-export function route(edges, start, end) {
-  const queue = [[start]], seen = new Set([start]);
-  for (const path of queue) {
-    const last = path.at(-1);
-    if (last === end) return path;
-    for (const [a,b] of edges) {
-      const next = a === last ? b : b === last ? a : null;
-      if (!next || seen.has(next)) continue;
-      seen.add(next);
-      queue.push([...path,next]);
+// One breadth-first traversal per path picker. Strong links win equal-length ties.
+export function routesFrom(edges,start) {
+  const neighbors = new Map(), paths = new Map([[start,[start]]]);
+  for (const [a,b] of edges) {
+    if (!neighbors.has(a)) neighbors.set(a,[]);
+    if (!neighbors.has(b)) neighbors.set(b,[]);
+    neighbors.get(a).push(b);
+    neighbors.get(b).push(a);
+  }
+  for (const [last,path] of paths) {
+    for (const next of neighbors.get(last) || []) {
+      if (!paths.has(next)) paths.set(next,[...path,next]);
     }
   }
-  return [];
+  return paths;
+}
+
+export function route(edges,start,end) {
+  return routesFrom(edges,start).get(end) || [];
 }
 
 export function explain([a,,kind,,detail], from) {
   return {
-    uses: a === from ? 'Declares this dependency' : 'Depends on this project',
-    ref: a === from ? 'Linked in this README' : 'Links here in its README',
-    similar: 'Similar project descriptions',
+    depends: a === from ? 'Depends on' : 'Required by',
+    optional: a === from ? 'Optional dependency' : 'Optional component of',
+    uses: a === from ? 'Uses' : 'Used by',
+    part: a === from ? 'Part of' : 'Includes',
+    implements: a === from ? 'Implements' : 'Implemented by',
+    inspired: a === from ? 'Inspired by' : 'Inspired',
+    complements: 'Complements',
+    concept: a === from ? 'Explores this concept' : 'Project in this concept',
+    domain: 'Shared domain',
+    ref: a === from ? 'Links to this project' : 'Links here in its README',
+    similar: detail ? 'Similar work · '+detail : 'Similar descriptions',
     stack: 'Both use '+detail,
-    editor: 'Handpicked connection',
   }[kind];
 }
 
-export function makeAtlas(projects, { owners, repos, activity, snippets, sites, prOnly, knowledge } = index) {
+export function makeAtlas(projects, { owners, repos, activity, snippets, sites, prOnly, knowledge, dates = [] } = index) {
   const hosts = new Set(sites.map(slug => slug + '.kosarevsky.dev'));
   const published = url => {
     if (!url) return false;
@@ -98,7 +116,7 @@ export function makeAtlas(projects, { owners, repos, activity, snippets, sites, 
     return !hostname.endsWith('.kosarevsky.dev') || hosts.has(hostname);
   };
   const matched = new Set();
-  const nodes = repos.map(([owner, name, language, fork, homepage, auto]) => {
+  const nodes = repos.map(([owner, name, language, fork, homepage, auto],i) => {
     const repo = owners[owner] + '/' + name;
     const id = auto ? 'repo:' + repo : name;
     const code = 'https://github.com/' + repo;
@@ -109,7 +127,7 @@ export function makeAtlas(projects, { owners, repos, activity, snippets, sites, 
     const links = [];
     if (published(site)) links.push([new URL(site).hostname, site]);
     links.push([fork ? 'View fork' : id === 'blackhole' || id === 'agent-patterns-site' ? 'Website source' : 'GitHub', code]);
-    return { id, name: p?.name || title || name, group: fork ? 7 : auto?.group ?? byTopic.findIndex(t => t.includes(id)),
+    return { id, dates: dates[i], name: p?.name || title || name, group: fork ? 7 : auto?.group ?? byTopic.findIndex(t => t.includes(id)),
       kind: fork ? 'Fork' : 'Repository', repo, language, links, copy: p?.description || copy, preview: p?.preview };
   });
   for (const p of projects) {
@@ -139,7 +157,7 @@ export function makeAtlas(projects, { owners, repos, activity, snippets, sites, 
   }
   nodes.push({id:'anima-dao',group:4,name:'Anima Dao',kind:'Music',copy:'Music I compose with AI for coding and quiet moments.',
     links:[['Spotify','https://open.spotify.com/artist/4YO7ubezcs9vHJLGZD9omg'],['YouTube Music','https://music.youtube.com/channel/UC1dlgl7NCDtOh9qnW3jdHfA']]});
-  for (const [id,name] of snippets) nodes.push({id,name,kind:'Gist',group:7,links:[['GitHub Gist','https://gist.github.com/dKosarevsky/'+id]]});
+  for (const [i,[id,name]] of snippets.entries()) nodes.push({id,name,dates:dates[repos.length+i],kind:'Gist',group:7,links:[['GitHub Gist','https://gist.github.com/dKosarevsky/'+id]]});
   nodes.push({id:'activity',name:'Public contributions',group:7,kind:'Activity',copy:'External repositories with commits or pull requests attributed to my GitHub account. Shared history can appear in several forks.',
     links:[['All pull requests','https://github.com/pulls?q=is%3Apr+author%3AdKosarevsky+is%3Apublic'],['Issues','https://github.com/issues?q=is%3Aissue+author%3AdKosarevsky+is%3Apublic']]});
   for (const repo of activity) nodes.push({id:repo, repo, group:7, name:repo.split('/')[1], kind:'External activity',
@@ -154,4 +172,34 @@ export function makeAtlas(projects, { owners, repos, activity, snippets, sites, 
     }
   }
   return nodes;
+}
+
+// Build a time slice before computing any paths so future nodes cannot leak into a route.
+export function snapshot(all, month, knowledge = index.knowledge) {
+  const nodes = month ? all.filter(n=>n.dates?.[0] && n.dates[0]<=month) : all;
+  const byId = new Map(nodes.map(n=>[n.id,n]));
+  const roots = nodes.filter(n=>!n.parent);
+  const edges = connections(nodes,knowledge);
+  const count = edges.length;
+  const topics = groups.map(([name,color],group)=>({
+    name,color,group,hub:true,children:roots.filter(n=>n.group===group),
+  }));
+  function hubs(table,kind) {
+    const result = [];
+    for (const [name,ids] of Object.entries(table || {})) {
+      const children = ids.map(id=>byId.get(id)).filter(Boolean);
+      if (children.length<2) continue;
+      const group = children[0].group;
+      const hub = {name,id:kind+':'+name,kind,group,color:groups[group][1],hub:true,children};
+      if (kind==='Concept') {
+        byId.set(hub.id,hub);
+        for (const n of children) edges.push([n.id,hub.id,'concept',50]);
+      }
+      result.push(hub);
+    }
+    return result;
+  }
+  const concepts = hubs(knowledge.concepts,'Concept');
+  const systems = hubs(knowledge.systems,'Ecosystem');
+  return {nodes,byId,roots,edges,count,topics,concepts,systems};
 }

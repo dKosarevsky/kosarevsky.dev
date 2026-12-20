@@ -38,7 +38,7 @@ class KnowledgeTest(unittest.TestCase):
         b['files']['pyproject.toml']='[project]\ndependencies=["fast-loader>=2"]'
         b['files']['README.md']='Some raw text'
         result=build([a,b],matrix)
-        self.assertEqual(result['edges'],[['b','a','uses',100]])
+        self.assertEqual(result['edges'],[['b','a','depends',100,'pyproject.toml',2]])
         self.assertNotIn('raw text',json.dumps(result))
         self.assertEqual(packages({'package.json':'{'}),{})
         self.assertEqual(packages({'Cargo.toml':'[dependencies]\nx={package="fast"}'})['cargo'][1],{'cargo:fast'})
@@ -46,7 +46,7 @@ class KnowledgeTest(unittest.TestCase):
     def test_reference_direction_and_exact_match(self):
         a,b,c=doc('a'),doc('b',repo='x/project'),doc('c',repo='x/project-v2')
         a['files']['README.md']='[v2](https://github.com/x/project-v2/)'
-        self.assertEqual(build([a,b,c],matrix)['edges'],[['a','c','ref',96]])
+        self.assertEqual(build([a,b,c],matrix)['edges'],[['a','c','ref',96,'README.md',1]])
 
     def test_weak_evidence_does_not_form_edges(self):
         docs=[doc('a'),doc('b')]
@@ -54,8 +54,63 @@ class KnowledgeTest(unittest.TestCase):
         self.assertFalse(build(docs,lambda t:[[.98]*len(t)]*len(t))['edges'])
 
     def test_semantic_neighbors_are_bounded(self):
-        docs=[doc(str(i),description='Instruments and classical compositions for an orchestra.') for i in range(9)]
+        docs=[doc(str(i),label=4,description='Instruments and classical compositions for an orchestra.') for i in range(9)]
         result=build(docs,lambda t:[[.75]*len(t)]*len(t))
         self.assertTrue(result['edges'])
         for d in docs:
             self.assertLessEqual(sum(d['id'] in edge[:2] for edge in result['edges']),3)
+
+    def test_review_and_common_stack_do_not_override_direct_evidence(self):
+        docs = [doc(name,label=0,description='A long description about voice synthesis and software.')
+                for name in ('anima-dao','animo')]
+        docs[1]['repo']='a/voice'
+        for d in docs:
+            d['files']['package.json']='{"dependencies":{"react":"1","lucide-react":"2","react-dom":"3"}}'
+        full=lambda t:[[.97]*len(t)]*len(t)
+        self.assertEqual(build(docs,full)['edges'],[])
+        docs[0]['files']['README.md']='https://github.com/a/voice'
+        self.assertEqual(build(docs,full)['edges'][0][2],'ref')
+        docs[0]['files'].clear()
+        docs[0]['files']['package.json']=docs[1]['files']['package.json']
+        docs[0]['id']='other'
+        self.assertEqual(build(docs,matrix)['edges'],[])
+
+    def test_workflows_optional_deps_and_unlimited_references(self):
+        root=doc('library',repo='a/lib')
+        root['files']['pyproject.toml']='[project]\nname="lib_name"'
+        consumers=[doc(str(i)) for i in range(10)]
+        for d in consumers:
+            d['files']['.github/workflows/test.yml']='# uses: a/lib@old\n- uses: a/lib@v1'
+        consumers[0]['files']['pyproject.toml']='[project.optional-dependencies]\nextra=["lib-name>=1"]'
+        result=build([root,*consumers],matrix)
+        self.assertEqual(len(result['edges']),10)
+        self.assertEqual(result['edges'][0][2:],['optional',100,'pyproject.toml',2])
+        self.assertEqual(result['edges'][1][2:],['uses',99,'.github/workflows/test.yml',2])
+        self.assertEqual(len(result['systems']['library']),11)
+
+    def test_multilingual_concepts_and_no_false_reference(self):
+        docs=[doc('first',description='Оценка агентов'),doc('second',description='Agent evaluation')]
+        docs[1]['repo']='a/lib'
+        docs[0]['files']['action.yml']='uses: a/lib-extra@main'
+        result=build(docs,matrix)
+        self.assertEqual(result['concepts']['Agent evaluation'],['first','second'])
+        self.assertFalse(result['edges'])
+
+    def test_repeated_specific_github_topic_adds_a_concept(self):
+        docs=[doc(name,topics=['python','space-flight','x','space-flight']) for name in ('a','b')]
+        self.assertEqual(build(docs,matrix)['concepts'],{'Space flight':['a','b']})
+
+    def test_named_relations_require_explicit_text_and_target(self):
+        for term,expected in [('inspired by','inspired'),('implements','implements'),('part of','part')]:
+            a,b=doc('a'),doc('b',repo='owner/target')
+            a['files']['README.md']=term+' [tool](https://github.com/owner/target)'
+            self.assertEqual(build([a,b],matrix)['edges'][0][2],expected)
+
+    def test_two_consumers_do_not_get_a_similarity_shortcut(self):
+        root=doc('runner',repo='a/runner')
+        clients=[doc(name,label=0,description='A project for agent evaluation and benchmarking.')
+                 for name in ('first','second')]
+        for client in clients:
+            client['files']['.github/workflows/ci.yml']='- uses: a/runner@main'
+        links=build([root,*clients],lambda t:[[.91]*len(t)]*len(t))['edges']
+        self.assertEqual([link[2] for link in links],['uses','uses'])

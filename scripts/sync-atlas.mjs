@@ -19,6 +19,7 @@ async function request(url, token) {
         headers: token ? { Authorization: 'Bearer ' + token } : {},
         signal: AbortSignal.timeout(20000), redirect: 'error',
       });
+      if (res.status === 409 && new URL(url).pathname.endsWith('/git/trees/HEAD')) return {tree:[]};
       if (!res.ok) throw new Error('HTTP ' + res.status);
       return await res.json();
     } catch (err) {
@@ -102,22 +103,33 @@ export function githubReader(token, read = request) {
   return url => read(url, new URL(url).pathname.endsWith('/gists') ? undefined : token);
 }
 
+// Aligned with repository rows followed by gists. Unknown dates are never backfilled.
+function months(created, updated) {
+  const month = value => /^\d{4}-(0[1-9]|1[0-2])-/.test(value) ? value.slice(0,7) : '';
+  const start = month(created), last = month(updated);
+  return start ? [start,last >= start ? last : ''] : [];
+}
+
 export async function githubIndex(sites, get, metadata = new Map()) {
-  const repos = [];
+  const repos = [], dates = [];
   for (const [index, login] of owners.entries()) {
     const rows = await pages('/users/' + login + '/repos?type=owner&sort=full_name', get);
     const accepted = repoRows(rows,index,sites);
     for (const [,name,,fork] of accepted) {
-      if (fork) continue;
       const r = rows.find(r=>r.name===name && r.owner?.login===login && r.private===false && r.visibility==='public');
-      metadata.set(login+'/'+name,{description:r.description || '',topics:r.topics || []});
+      dates.push(months(r.created_at,r.pushed_at));
+      if (!fork) metadata.set(login+'/'+name,{description:r.description || '',topics:r.topics || []});
     }
     repos.push(...accepted);
   }
   const gists = await pages('/users/' + owners[0] + '/gists', get);
   const snippets = gists.filter(g => g.public === true && g.owner?.login === owners[0] && /^[a-f0-9]+$/.test(g.id))
     .map(g => [g.id, Object.keys(g.files)[0]?.slice(0,96) || 'Gist']).sort((a,b) => a[0].localeCompare(b[0]));
-  return {owners,repos,snippets,sites,...await contributions(get)};
+  for (const [id] of snippets) {
+    const gist = gists.find(g=>g.id===id);
+    dates.push(months(gist.created_at,gist.updated_at));
+  }
+  return {owners,repos,snippets,dates,sites,...await contributions(get)};
 }
 
 // Never include DNS targets, comments, account identifiers or raw responses in the output.
@@ -188,12 +200,19 @@ async function main() {
   const metadata = new Map();
   const data = await githubIndex(sites, githubReader(GITHUB_TOKEN), metadata);
   console.log('GitHub: %d repositories, %d gists, %d external repositories',data.repos.length,data.snippets.length,data.activity.length);
-  const documents = await collect(data,metadata);
+  async function inventory(repo) {
+    const tree = await request(github+'/repos/'+repo+'/git/trees/HEAD?recursive=1',GITHUB_TOKEN);
+    if (tree.truncated) console.warn('Partial file inventory for '+repo);
+    return tree.tree.filter(f=>f.type==='blob').map(f=>f.path);
+  }
+  const documents = await collect(data,metadata,undefined,GITHUB_TOKEN ? inventory : undefined);
   data.knowledge = JSON.parse(execFileSync('python3', ['-B','scripts/atlas-model.py'], {
     input: JSON.stringify(documents), encoding:'utf8', timeout:120000,
-    env: {PATH: process.env.PATH, LD_LIBRARY_PATH: process.env.LD_LIBRARY_PATH, ATLAS_MODEL: process.env.ATLAS_MODEL || 'qa/semantic/model'},
+    env: {PATH: process.env.PATH, LD_LIBRARY_PATH: process.env.LD_LIBRARY_PATH, ATLAS_MODEL: process.env.ATLAS_MODEL || 'qa/semantic/e5'},
   }));
-  console.log('Semantic atlas: %d classifications, %d links',Object.keys(data.knowledge.topics).length,data.knowledge.edges.length);
+  const {topics,edges,concepts,systems} = data.knowledge;
+  console.log('Semantic atlas: %d classifications, %d links, %d concepts, %d ecosystems',
+    Object.keys(topics).length,edges.length,Object.keys(concepts).length,Object.keys(systems).length);
   const source = serialize(data);
   if (process.argv.includes('--dry-run')) return;
   await writeFile(new URL('../assets/atlas-index.js',import.meta.url),source);

@@ -2,7 +2,7 @@ import { cp, mkdir, readFile, rm, stat, writeFile } from "node:fs/promises";
 import { createHash } from "node:crypto";
 import { fileURLToPath } from "node:url";
 import path from "node:path";
-import { build } from "esbuild";
+import { build, transform } from "esbuild";
 
 const root = fileURLToPath(new URL("../", import.meta.url));
 const output = path.join(root, "dist");
@@ -35,6 +35,12 @@ await build({
   legalComments: "linked",
   logLevel: "info",
 });
+// Keep the scheduled comparison index byte-identical. Only compress executable modules.
+for (const name of ['atlas','atlas-view','atlas-data']) {
+  const file = path.join(output,'assets',name+'.js');
+  const {code} = await transform(await readFile(file,'utf8'),{minify:true,format:'esm',target:'es2022'});
+  await writeFile(file,code);
+}
 // One content revision keeps HTML and the complete lazy module graph in sync.
 const hash = createHash("sha256");
 for (const name of ["app.js", "projects.js", "atlas.js", "atlas-data.js", "atlas-index.js", "atlas-view.js", "multiverse.js", "multiverse-scene.js", "style.css", "hero/multiverse-poster.webp"]) {

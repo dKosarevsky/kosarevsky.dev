@@ -5,7 +5,7 @@ import path from 'node:path';
 import { SourceTextModule } from 'node:vm';
 import { projects, filterProjects } from '../assets/projects.js';
 import { makeAtlas, groups, connections } from '../assets/atlas-data.js';
-import { repos, owners, sites, snippets, activity, knowledge } from '../assets/atlas-index.js';
+import { repos, owners, sites, snippets, activity, knowledge, dates } from '../assets/atlas-index.js';
 
 const root = fileURLToPath(new URL('../', import.meta.url));
 const read = (name) => readFile(path.join(root, name), 'utf8');
@@ -28,11 +28,26 @@ assert.equal(atlasIds.size, atlas.length, 'Duplicate atlas node');
 const classified = atlas.filter(n=>!n.parent && !['Activity','Gist','Fork'].includes(n.kind));
 assert.deepEqual(new Set(Object.keys(knowledge.topics)), new Set(classified.map(n=>n.id)));
 for (const n of classified) assert.equal(knowledge.topics[n.id],n.group,n.id);
+assert.equal(dates.length,repos.length+snippets.length);
+assert.ok(dates.every(pair=>Array.isArray(pair) && (!pair.length ||
+  (/^\d{4}-(0[1-9]|1[0-2])$/.test(pair[0]) && (!pair[1] || pair[1]>=pair[0])))));
 assert.equal(new Set(knowledge.edges.map(([a,b])=>[a,b].sort().join('|'))).size,knowledge.edges.length);
-for (const [a,b] of knowledge.edges) assert.ok(atlasIds.has(a) && atlasIds.has(b) && a!==b);
+for (const [a,b,kind,,file,line] of knowledge.edges) {
+  assert.ok(atlasIds.has(a) && atlasIds.has(b) && a!==b);
+  if (!['stack','similar'].includes(kind)) {
+    assert.ok(Number.isInteger(line) && line>0);
+    assert.ok(/^(README\.md|pyproject\.toml|package\.json|Cargo\.toml|action\.ya?ml|\.github\/workflows\/[\w.-]+\.ya?ml)$/.test(file));
+  }
+}
+for (const table of [knowledge.concepts,knowledge.systems]) {
+  for (const ids of Object.values(table)) {
+    assert.equal(new Set(ids).size,ids.length);
+    assert.ok(ids.every(id=>atlasIds.has(id)));
+  }
+}
 for (const [a,b,kind,weight] of connections(atlas)) {
   assert.ok(atlasIds.has(a) && atlasIds.has(b) && a!==b);
-  assert.ok(['ref','uses','editor','stack','similar'].includes(kind) && weight>0 && weight<=100);
+  assert.ok(['ref','uses','optional','depends','domain','part','complements','implements','inspired','stack','similar'].includes(kind) && weight>0 && weight<=100);
 }
 assert.deepEqual(owners, ['dKosarevsky','agent-axiom','Absolentia']);
 assert.ok(owners.every((_,i) => repos.some(([owner]) => owner === i)));

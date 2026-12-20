@@ -142,6 +142,18 @@
           <h3 id="atlas-title">Project atlas<span>.</span></h3>
           <p class="mono" id="atlas-stats">Explore the connections between my projects.</p>
         </header>
+        <div class="atlas-tools" hidden>
+          <div class="atlas-modes" role="group" aria-label="Map view">
+            <button data-view="topics" aria-pressed="true">Topics</button>
+            <button data-view="systems" aria-pressed="false">Ecosystems</button>
+            <button data-view="concepts" aria-pressed="false">Concepts</button>
+          </div>
+          <div class="atlas-time">
+            <button data-map="play">▷ Replay my journey</button>
+            <input type="range" min="0" aria-label="GitHub history" aria-describedby="atlas-history">
+            <button data-map="now" title="Return to the present">Present</button>
+          </div>
+        </div>
         <div class="atlas-frame">
           <div class="atlas-stage">
             <canvas tabindex="0" aria-label="Project graph. Arrow keys rotate, plus and minus zoom, Escape goes back. Browse every node in the adjacent index."></canvas>
@@ -160,6 +172,7 @@
             <div class="atlas-list"><a href="https://github.com/dKosarevsky">Browse GitHub</a></div>
           </div>
         </div>
+        <p class="atlas-caption" id="atlas-history" hidden>Each step shows a GitHub creation or latest update. Links reflect today’s graph. Undated work appears at Present.</p>
       </section>
     </section>
     <section class="outro wrap"><span class="eyebrow">MORE ON GITHUB</span><a href="https://github.com/dKosarevsky" target="_blank" rel="noopener noreferrer"><span>Keep exploring.</span><span aria-hidden="true">↗</span></a></section>
