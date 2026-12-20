@@ -437,3 +437,65 @@ test('sampling favors domain code and bounds additional languages',()=>{
   assert(!files.some(f=>/demo|vendor|\.\./.test(f)));
   assert(files.length<=6);
 });
+
+import {ranked} from '../assets/atlas-explore.js';
+import {rankings} from './atlas-quality.mjs';
+
+test('intent changes routes, never creates new edges, and preserves direct evidence',()=>{
+  const nodes=['a','b','c'].map((id,i)=>({id,name:id,group:i,dates:['202'+i+'-01']}));
+  const graph=snapshot(nodes,null,{edges:[['a','c','similar',75]],concepts:{Databases:['a','b']},
+    evidence:['uu'],tech:{SQLite:[['a'],['b']]}});
+  const path=intent=>route(ranked({...graph,intent}),'a','b');
+  assert.deepEqual(path('Meaning'),[]);
+  assert.deepEqual(path('Engineering'),['a','Technology:SQLite','b']);
+  assert.deepEqual(path('Evidence'),[]);
+  assert.deepEqual(path('Discovery'),[]);
+  const edge=ranked({...graph,intent:'Evolution'})[0];
+  assert(edge.forward<edge.backward);
+  assert.equal(graph.edges[0].forward,undefined);
+  const real=snapshot(makeAtlas(projects));
+  for(const intent of ['Meaning','Evidence','Evolution','Engineering','Discovery']){
+    const links=ranked({...real,intent});
+    const path=route(links,'agent-anvil','albu-mcp');
+    assert(validWalk(real.edges,path));
+    if(intent==='Evidence')assert(links.every(e=>!['tech','similar','domain','concept'].includes(e[2])));
+  }
+  const {walk}=ask(real,'How did his university projects influence his AI research?');
+  assert(!walk.includes('Concept:Databases'));
+  assert(walk.includes('albu-mcp'));
+});
+
+test('personal expeditions and fallback lanes only use visible evidence',()=>{
+  const nodes=makeAtlas(projects);
+  const g=galaxies(snapshot(nodes));
+  for(const key of ['roots','vision','gravity','china','music','craft']){
+    assert(validWalk(g.edges,expedition(g,key).path),key);
+    assert.deepEqual(expedition(snapshot(nodes,'2000-01'),key).path,[]);
+  }
+  const seen=new Set([g.sky[0]]);
+  for(let i=0;i<g.sky.length;i++)for(const [a,b,,, ,key,tier] of g.bridges){
+    if(tier && !g.lanes.has(key))continue;
+    if(seen.has(a)||seen.has(b)){seen.add(a);seen.add(b);}
+  }
+  // No disconnected component with an available crossing can remain stranded.
+  for(const [a,b] of g.bridges) assert.equal(seen.has(a),seen.has(b));
+});
+
+test('first observations include technologies and block future disclosure in tracked months',()=>{
+  const k={tech:{Rust:[['a']]},concepts:{},topics:{a:0},edges:[]};
+  observations(null,k,[],'2026-02');
+  const next={...k,tech:{Rust:[['a']],SQLite:[['a']]}};
+  observations(k,next,[],'2026-03');
+  assert.deepEqual(next.toolsSeen,['2026-02',{'SQLite|a':'2026-03'}]);
+  const nodes=[{id:'a',name:'A',group:0,dates:['2024-02']}];
+  assert.deepEqual(snapshot(nodes,'2026-02',next).tech.map(h=>h.name),['Rust']);
+  assert.equal(snapshot(nodes,'2026-03',next).tech.length,2);
+  const removed={...next,tech:{}};
+  observations(next,removed,[],'2026-04');
+  assert.deepEqual(removed.toolsSeen,['2026-02',{}]);
+});
+
+test('ranking reports unreviewed exposure separately from complete lists',()=>{
+  const [three]=rankings([{name:'Agent Anvil',portals:['Albumentations','Agent Architecture','New'].map(name=>[{name}])}]);
+  assert.deepEqual(three,{n:3,hits:0,slots:0,judged:2,total:3});
+});

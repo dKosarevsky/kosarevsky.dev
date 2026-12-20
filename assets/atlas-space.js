@@ -94,11 +94,21 @@ export function galaxies(graph,month) {
   }
   graph.bridges.sort((a,b)=>a[6]-b[6] || b[4]-a[4] || a[5].localeCompare(b[5],'en'));
   for (const g of sky) g.portals.sort((a,b)=>a[1][0].tier-b[1][0].tier || b[2]-a[2] || a[0].id.localeCompare(b[0].id,'en'));
+  // Join disconnected components with the fewest real, subdued paths.
+  const component=new Map(sky.map(g=>[g,g]));
+  graph.lanes=new Set();
+  for(const [a,b,,,,key,tier] of graph.bridges) {
+    const old=component.get(a),next=component.get(b);
+    if(old===next) continue;
+    if(tier) graph.lanes.add(key);
+    for(const [h,v] of component) if(v===old) component.set(h,next);
+  }
   for (const g of sky) {
     // Show intersections as an intermediate zoom level. Keep peer galaxies reachable.
     const seen=new Set();
     g.clusters=[];
-    for (const c of graph.concepts) {
+    const constellations=g.name==='Engineering' ? [...graph.concepts,...graph.tech.filter(h=>h.children.length<=12)]:graph.concepts;
+    for (const c of constellations) {
       const members=c.children.filter(n=>g.children.includes(n));
       const key=members.map(n=>n.id).sort().join('|');
       if (members.length<2 || members.length===g.children.length || seen.has(key)) continue;
@@ -198,13 +208,14 @@ export function createSky(canvas,select) {
     const age=moving?Math.min(1,(t-started)*1.25):1;
     if(age===1) origin=null;
     for (const [a,b,,,strength,key,tier] of bridges) {
-      if (!graph.all && (tier===2 || tier===1 && hot!==a && hot!==b)) continue;
+      const dim=!graph.all && (tier===2 || tier===1 && hot!==a && hot!==b);
+      if(dim && !graph.lanes?.has(key))continue;
       const fresh=graph.newArcs?.has(key) && age<1;
-      ctx.lineWidth=.35+strength*1.65+(fresh?2*(1-age):0);
-      ctx.setLineDash(strength<.64?[3,6]:[]);
+      ctx.lineWidth=dim?.7:.35+strength*1.65+(fresh?2*(1-age):0);
+      ctx.setLineDash(dim?[1,4]:strength<.64?[3,6]:[]);
       const p=positions.get(a),q=positions.get(b);
       const active=hot===a||hot===b;
-      ctx.strokeStyle=fresh?'#eaffbd':a.color+(active?'c0':hot?'09':strength>.8?'70':strength>=.64?'42':'27');
+      ctx.strokeStyle=dim?'#a4d7f480':fresh?'#eaffbd':a.color+(active?'c0':hot?'09':strength>.8?'70':strength>=.64?'42':'27');
       let mx=(p.x+q.x)*.5+(p.y-q.y)*.14,my=(p.y+q.y)*.5+(q.x-p.x)*.14;
       if (lens) [mx,my]=bend(mx,my);
       if (active || !hot && strength>.5) {

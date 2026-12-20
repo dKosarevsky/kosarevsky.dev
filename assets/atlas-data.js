@@ -207,7 +207,9 @@ export function snapshot(all, month, knowledge = index.knowledge) {
   function hubs(table,kind) {
     const result = [];
     for (const [i,[name,ids]] of Object.entries(table || {}).entries()) {
-      const children = ids.map(id=>byId.get(id)).filter(n=>n && !n.stub);
+      const [since,entries]=kind==='Technology'?knowledge.toolsSeen||[]:knowledge.seen||[];
+      const children = ids.map(id=>byId.get(id)).filter(n=>n && !n.stub &&
+        !(month && since && month>=since && kind!=='Ecosystem' && entries?.[name+'|'+n.id]>month));
       if (children.length<(kind==='Technology'?1:2)) continue;
       const group = children[0].group;
       const hub = {name,id:kind+':'+name,kind,group,color:groups[group][1],hub:true,children};
@@ -221,6 +223,7 @@ export function snapshot(all, month, knowledge = index.knowledge) {
           const tech=kind==='Technology';
           const edge=[n.id,hub.id,tech?'tech':'concept',tech?25:50];
           edge.digest=knowledge.sources;
+          edge.frequency=children.length;
           if (tech) {
             edge.slot=ids.indexOf(n.id);
             edge.source=knowledge.tech[name][edge.slot].slice(1);
@@ -256,5 +259,5 @@ export function snapshot(all, month, knowledge = index.knowledge) {
   const folders=['Agents & models','Sound & music','Games','Research & culture','Data & vision','Engineering & learning']
     .map((name,i)=>({name,kind:'Field',id:'Field:'+i,color:groups[i][1],group:i,hub:true,
       children:concepts.filter(h=>h.section===i)})).filter(h=>h.children.length);
-  return {web:knowledge.web,aliases:knowledge.aliases,seen:knowledge.seen,digest:knowledge.sources,nodes,byId,roots,edges,count,topics,concepts,systems,collections,tech,folders,since,changes};
+  return {toolsSeen:knowledge.toolsSeen,web:knowledge.web,aliases:knowledge.aliases,seen:knowledge.seen,digest:knowledge.sources,nodes,byId,roots,edges,count,topics,concepts,systems,collections,tech,folders,since,changes};
 }

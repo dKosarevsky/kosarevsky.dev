@@ -6,7 +6,7 @@ import networkx as nx
 from atlas_signals import BOOK, GAME
 
 TECH = {
-    'pip:pandas':'pandas', 'pip:streamlit':'Streamlit', 'pip:django':'Django', 'cargo:pyo3':'PyO3',
+    'pip:sqlite3':'SQLite', 'pip:pandas':'pandas', 'pip:streamlit':'Streamlit', 'pip:django':'Django', 'cargo:pyo3':'PyO3',
     'pip:onnxruntime':'ONNX Runtime', 'cargo:ort':'ONNX Runtime', 'npm:onnxruntime-web':'ONNX Runtime',
     'pip:fastapi':'FastAPI', 'pip:torch':'PyTorch', 'pip:polars':'Polars', 'pip:pydantic':'Pydantic',
     'npm:three':'Three.js', 'npm:react':'React', 'npm:next':'Next.js', 'pip:numpy':'NumPy',
@@ -32,7 +32,7 @@ STOP = set(('the and this are for with from into that your using used can use ou
             'first repository based line tests test app support agent-axiom axiom kosarevsky dkosarevsky').split())
 
 
-def technologies(docs, imports, manifests, package_line, read_packages):
+def technologies(docs, imports, manifests, package_line, read_packages, witnesses=None):
     result = defaultdict(list)
     for d, modules, packages in zip(docs, imports, manifests):
         hits = {}
@@ -88,6 +88,9 @@ def technologies(docs, imports, manifests, package_line, read_packages):
         # Explicit imports supersede manifest matches.
         for key in sorted(modules.keys() & TECH.keys()):
             file,line=next(iter(modules[key].items()))
+            declared=hits.get(TECH[key])
+            if witnesses is not None and declared and declared[0]=='manifest':
+                witnesses[d['id'],TECH[key]].append(declared)
             hits[TECH[key]]=['import',file,line]
         for name,value in sorted(hits.items()):
             result[name].append([d['id'],*value])
@@ -95,7 +98,7 @@ def technologies(docs, imports, manifests, package_line, read_packages):
 
 
 def phrases(docs, fields, concepts, similarity, aliases=None):
-    """Rank repeated title/intro/README bigrams by their E5 proximity to the documents.
+    """Rank repeated title/intro/README phrases by their E5 proximity to the documents.
     Merge high-confidence synonyms only with lexical or membership support.
     """
     # TextRank over a bounded co-occurrence graph. E5 confirms a phrase
@@ -113,8 +116,16 @@ def phrases(docs, fields, concepts, similarity, aliases=None):
                 extras.extend(re.findall(r'^#{1,3} ([a-zA-Z -]{7,64})$',body[:6000],re.M)[:5])
             elif re.search(r'\.(py|ts|js|rs|tsx|mjs)$',path):
                 extras.append(path.rsplit('/',1)[-1].split('.')[0])
+        literal='\n'.join([doc['name'],doc.get('description') or '',doc.get('copy') or '',doc['files'].get('README.md','')[:5000],*extras]).lower()
         for rank,part in enumerate([*parts,*[re.sub('[-_]',' ',s.lower()) for s in extras[:16]]]):
             words=part[:500].split()
+            # Long phrases need literal support in separate projects. Suppress
+            # boilerplate and preserve the complete phrase ahead of its pieces.
+            for triple in zip(words,words[1:],words[2:]):
+                if len(set(triple))==3 and all(w not in STOP and re.fullmatch('[a-z]{3,16}',w) for w in triple):
+                    term=' '.join(triple)
+                    if term in literal and not term.endswith(' deps'):
+                        candidates[term][i]=max(candidates[term].get(i,0),3 if rank<3 else 2)
             pairs=Counter(' '.join((a,b)) for a,b in zip(words,words[1:])
                           if a not in STOP and b not in STOP and a!=b and
                           re.fullmatch('[a-z]{3,16}',a) and re.fullmatch('[a-z]{3,16}',b))
@@ -129,7 +140,7 @@ def phrases(docs, fields, concepts, similarity, aliases=None):
     strength=dict(graph.degree(weight='weight'))
     for _ in range(12):
         ranks={a:.15+.85*sum(ranks[b]*w['weight']/strength[b] for b,w in graph[a].items()) for a in graph}
-    terms=sorted(terms,key=lambda t:(-sum(candidates[t].values())*sum(ranks[w] for w in t.split()),t))[:48]
+    terms=sorted(terms,key=lambda t:(-sum(candidates[t].values())*sum(ranks.get(w,0) for w in t.split()),t))[:48]
     anchors=list(concepts)
     selected=sorted({i for t in terms for i in candidates[t]})
     texts=terms+anchors+[' '.join(fields[i])[:720] for i in selected]
@@ -149,8 +160,15 @@ def phrases(docs, fields, concepts, similarity, aliases=None):
         if re.search(r'\b(?:how|very|still|built|their|usage|running|next|link|live|only|builds|useful|about|here|current|these|other|same|has|have|will|both|new|should|does|also|then|not|any|before|after|now|when|such|cli dependencies|agent anvil|agent architecture)\b',term):
             continue
         alias={'dependencies checking':'Dependency analysis','eval harness':'Agent evaluation'}.get(term)
-        target=alias or term.capitalize()
-        for j,label in enumerate([] if alias else anchors):
+        stem=lambda s:tuple(w.removesuffix('s') for w in s.lower().split())
+        variants=[name for name in anchors if stem(name)==stem(term)]
+        # Drop a shared project name when a shorter phrase has the same witnesses.
+        prefix,_,tail=term.partition(' ')
+        if (len(tail.split())==2 and candidates.get(tail,{}).keys()==candidates[term].keys()
+                and all(prefix in docs[x]['name'].lower().split() for x in candidates[term])):
+            alias=tail.capitalize()
+        target=alias or (variants[0] if variants else term.capitalize())
+        for j,label in enumerate([] if alias or variants else anchors):
             words=set(term.split()) & set(label.lower().split())
             if label.lower()==term or (matrix[i][len(terms)+j]>=.83 and (words or members.intersection(concepts[label]))):
                 target=label

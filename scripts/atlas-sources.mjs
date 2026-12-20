@@ -69,6 +69,7 @@ export function sourceFiles(paths) {
     return relevance+p.split('/').length+(/(template|fixture|^docs\/|^scripts\/|^tools\/|^__init__|\/__init__)/.test(p)?14:0);
   };
   const code = safe.filter(p=>!/(^|\/)test_/.test(p)).sort((a,b)=>rank(a)-rank(b) || a.localeCompare(b,'en')).slice(0,5);
+  const tooling=safe.filter(p=>/^(scripts|tools?)\/(generate|build|render|verify)[-_]/.test(p)).sort().slice(0,1);
   const secondary=paths.filter(p=>/^(?:[\w-]+\/){0,4}(?:pubspec\.yaml|[\w-]+\.(?:dart|sql|glsl|vert|frag|go|kt|cpp|cs|java|swift))$/.test(p) &&
     !/(^|\/)(?:vendor|build|dist|node_modules|tests?|examples?|migrations|target|generated)\//i.test(p))
     .sort((a,b)=>rank(a)-rank(b) || a.localeCompare(b,'en')).slice(0,3);
@@ -76,7 +77,7 @@ export function sourceFiles(paths) {
     !/(^|\/)(?:vendor|build|dist|node_modules|tests?|examples?|migrations|target)\//i.test(p))
     .sort().slice(0,5);
   const reports = paths.filter(p=>/^(?:lab_\d+\/report|8sem\/networks)\.md$/.test(p)).sort().slice(0,10);
-  return [...manifests.filter(p=>paths.includes(p)), ...workflows,...code,...reports,...extra,...secondary.filter(p=>!manifests.includes(p))];
+  return [...manifests.filter(p=>paths.includes(p)), ...workflows,...code,...tooling.filter(p=>!code.includes(p)),...reports,...extra,...secondary.filter(p=>!manifests.includes(p))];
 }
 
 export function isStub(paths) {

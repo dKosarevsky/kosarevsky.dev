@@ -59,10 +59,14 @@ def role(name, row, doc):
         return 'Test'
     if name in ('Docker','Docker Compose','GitHub Actions'):
         return 'Infrastructure'
-    if name=='Vite' or file.startswith(('scripts/','build/')):
+    if re.search(r'(^|/)(examples?|patterns|fixtures|templates?|tutorials?|docs)/|_templates?\.',file):
+        return 'Example'
+    if name=='Vite' or re.search(r'(^|/)(scripts|tool|tools|build)/|(^|/)(build|generate|verify)([_.-]|$)',file):
         return 'Build'
     if name in ('pytest','Playwright','Vitest'):
         return 'Test'
+    if name=='SQLite' and re.search(r'spool|cache|tempfile',doc['files'].get(file,''),re.I):
+        return 'Storage'
     if re.search(r'^(?:experiments?|benchmarks?|labs?[_/])',file) or re.search(r'\bexperiments?\b',doc.get('copy') or '',re.I):
         return 'Experiment'
     if origin=='import':
@@ -70,10 +74,13 @@ def role(name, row, doc):
     return 'Declared' if origin=='manifest' else 'Project'
 
 
-def enrich(docs, concepts, origins, tech):
+def enrich(docs, concepts, origins, tech, witnesses=None):
     signals = defaultdict(dict)
     features = {}
     modules={}
+    more={}
+    if witnesses is None:
+        witnesses=defaultdict(list)
     for doc in docs:
         key = doc['id']
         found = {}
@@ -81,12 +88,16 @@ def enrich(docs, concepts, origins, tech):
         if links:
             modules[key]=links
         for name,origin,path,line in extra_sources(doc):
+            witnesses[key,name].append((origin,path,line))
             if not any(r[0]==key for r in tech.get(name,[])):
                 tech.setdefault(name,[]).append([key,origin,path,line])
-        priority=['Mention','Verification','Example','Implementation']
+        priority=['Storage','Mention','Verification','Example','Implementation']
         def record(name, file, line, mode):
             if re.search(r'template|fixture|^examples?/|^docs/|^scripts/check_',file) and mode=='Implementation':
                 mode='Example'
+            if name in found and found[name][0]!=file:
+                candidate=[file,line,mode] if priority.index(mode)<=priority.index(found[name][2]) else found[name]
+                more.setdefault(key,{}).setdefault(name,candidate)
             if name not in found or priority.index(mode)>priority.index(found[name][2]):
                 found[name]=[file,line,mode]
         def scan(text, file, line, mode):
@@ -102,6 +113,11 @@ def enrich(docs, concepts, origins, tech):
         for file,text in sorted(doc['files'].items()):
             if not file.endswith(CODE):
                 continue
+            for module,num in imports(file,text):
+                if module in TECH:
+                    witnesses[key,TECH[module]].append(('import',file,num))
+                if module=='pip:sqlite3':
+                    record('Databases',file,num,'Example' if file.startswith(('patterns/','examples/')) else 'Storage')
             for symbol,line in symbols(file,text):
                 if symbol in ('API route','CLI command'):
                     record(symbol,file,line,'Implementation')
@@ -123,6 +139,8 @@ def enrich(docs, concepts, origins, tech):
         for file,text in sorted(doc.get('samples',{}).items()):
             for module,line in imports(file,text):
                 name = TECH.get(module)
+                if name:
+                    witnesses[key,name].append(('test',file,line))
                 if name and not any(r[0]==key for r in tech.get(name,[])):
                     tech.setdefault(name,[]).append([key,'test',file,line])
             for symbol,line in symbols(file,text):
@@ -152,7 +170,26 @@ def enrich(docs, concepts, origins, tech):
     by_id={d['id']:d for d in docs}
     roles={name:[role(name,row[1:],by_id[row[0]]) for row in rows]
            for name,rows in tech.items()}
-    return dict(features=features,roles=roles,modules=modules)
+    # Keep the best independent locations, bounded per assignment. The
+    # secondary evidence ships only in the compressed citations sidecar.
+    for name,rows in tech.items():
+        for i,(key,origin,*rest) in enumerate(rows):
+            primary=rest[0] if rest else ''
+            seen={primary}
+            others=[]
+            for source,path,line in sorted(witnesses[key,name],key=lambda row:row[0]!="test"):
+                if path in seen:
+                    continue
+                seen.add(path)
+                tag=role(name,[source,path,line],by_id[key])
+                if tag not in roles[name][i].split(' + '):
+                    roles[name][i]+=' + '+tag
+                others.append([path,line,tag])
+                if len(others)>=2:
+                    break
+            if others:
+                more.setdefault(key,{})['Technology:'+name]=others
+    return dict(features=features,roles=roles,modules=modules,more=more)
 
 
 def ontology(concepts, sections):

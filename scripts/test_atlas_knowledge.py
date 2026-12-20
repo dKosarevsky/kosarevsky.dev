@@ -345,4 +345,45 @@ class IntelligenceTest(unittest.TestCase):
         self.assertFalse(groups)
         links[0][-1]='uses'
         communities(docs,groups,{'Topic':'abc'},links)
-        self.assertEqual(groups,{'a network':['a','b','c']})
+        self.assertEqual(groups,{'Topic network':['a','b','c']})
+
+    def test_auxiliary_storage_is_not_a_primary_subject(self):
+        a,b=doc('exercise'),doc('cache')
+        a['files']={'patterns/confirm/demo.py':'import sqlite3'}
+        b['files']={'src/core.py':'import sqlite3\n# temporary spool'}
+        data=build([a,b],matrix)
+        pos=list(data['concepts']).index('Databases')
+        self.assertEqual(data['evidence'][pos],'uu')
+        self.assertEqual(data['detail']['roles']['SQLite'],['Example','Storage'])
+        self.assertEqual(data['detail']['features']['exercise']['Databases'][1],1)
+
+    def test_build_and_test_roles_keep_both_citations(self):
+        a=doc('one')
+        a['files']={'scripts/build.py':'import numpy'}
+        a['samples']={'tests/test_run.py':'import numpy'}
+        data=build([a],matrix)
+        self.assertEqual(data['detail']['roles']['NumPy'],['Build + Test'])
+        self.assertEqual(data['detail']['more']['one']['Technology:NumPy'],[['tests/test_run.py',1,'Test']])
+
+    def test_build_import_preserves_dev_manifest(self):
+        a=doc('one')
+        a['files']={'scripts/generate.mjs':"import { chromium } from 'playwright';",
+                    'package.json':'{"devDependencies":{"playwright":"*"}}'}
+        data=build([a],matrix)
+        self.assertEqual(data['detail']['more']['one']['Technology:Playwright'],[['package.json',1,'Test']])
+
+    def test_legacy_sections_and_future_tense(self):
+        from atlas_semantics import affirmative
+        text='We will support MCTS.\n# Legacy\nWebGL\n# Active\nData analysis\nRemoved support for older SQL.'
+        self.assertEqual(list(affirmative(text)),['','','','# Active','Data analysis',''])
+
+    def test_long_phrases_and_automatic_aliases(self):
+        from atlas_discovery import phrases
+        high=lambda t:[[.93]*len(t) for _ in t]
+        docs=[doc(id,description='Coastal reef mapping') for id in 'ab']
+        result=phrases(docs,[evidence(d) for d in docs],{},high)
+        self.assertIn('Coastal reef mapping',result)
+        docs=[doc(id,description='Reef surveys') for id in 'ab']
+        aliases={}
+        phrases(docs,[evidence(d) for d in docs],{'Reef survey':['a','c']},high,aliases)
+        self.assertEqual(aliases['reef surveys'],'Reef survey')

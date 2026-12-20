@@ -150,6 +150,7 @@ export function drawAtlas(canvas,topics,choose,back,relations,explain,semanticZo
       const s = scale * r * (1+depth*tilt*.45);
       const p = {node:n,x:center.x+Math.cos(a)*rx*s,y:center.y+Math.sin(a)*ry*s*(1-.27*Math.abs(tilt))+depth*tilt*ry*.5,
         parent:origin,depth,major:overview,peer:!!path || peers.includes(n)};
+      if(!picked && !path) branch?.arrange?.(p,i,center,rx,ry,time,angle,scale);
       points.push(p);
       if (compact && nodes.length>8) {
         // Two banks leave the central lens clear on a narrow canvas.
@@ -206,6 +207,7 @@ export function drawAtlas(canvas,topics,choose,back,relations,explain,semanticZo
       ctx.ellipse(cx,cy,w*(.19+i*.075)*scale,h*(.16+i*.074)*scale,-.12+tilt*.23,0,tau);
       ctx.stroke();
     }
+    if(!picked && !path) branch?.paint?.(ctx,cx,cy,scale,time,w,h);
     layout();
     const [origin,...points]=positions;
     const hot=points.find(p=>p.node===hover);
@@ -290,6 +292,7 @@ export function drawAtlas(canvas,topics,choose,back,relations,explain,semanticZo
     if (!overview) for (const p of points) if (p!==hot && p.x>5 && p.x<w-5 && p.y>10 && p.y<h-50) label(p,path?(points.indexOf(p)+1)+' · '+p.node.name:p.node.name);
     if (overview && !hot) for (const p of points) if (p.node.fresh) label(p,p.node.name);
     if (hot) label(hot,path ? (points.indexOf(hot)+1)+' · '+hot.node.name : hot.node.name,true);
+    if (branch?.arrange) hint.textContent='Drag to orbit · Select a satellite';
     if (picked) {
       const arc=hot && between(picked,hot.node);
       hint.textContent=arc ? explain(arc,picked.id) : peers.length ? 'Explore a connection' : 'Select the center to return';

@@ -9,14 +9,46 @@ export function cost([a,b,kind,weight]) {
 }
 
 // Positive costs favor short, well-sourced walks. Concept hops remain possible.
+export function ranked(graph,edges=graph.edges) {
+  const mode=graph.intent||'Meaning';
+  const out=[];
+  for(const edge of edges) {
+    const [a,b,kind]=edge;
+    const concept=kind==='concept',tech=kind==='tech';
+    const direct=!['domain','similar','tech','concept','stack','archived'].includes(kind);
+    if(mode==='Evidence'&&!direct) continue;
+    const engineering=mode==='Engineering';
+    if(!engineering && (tech||edge.source?.[0]==='u')) continue;
+    const x=graph.byId.get(a),y=graph.byId.get(b);
+    const broad=edge.frequency>=7;
+    const technical=concept && (['t','p','f'].includes(edge.facet) ||
+      /Web applications|Web APIs|Service deployment|Rust & Python/.test(y.name));
+    let value=cost(edge);
+    if (engineering) {
+      if(tech) value=30+Math.min(230,edge.frequency*6);
+      else if(technical) value=55;
+      else if(!direct) value+=100;
+    } else if(concept) {
+      value+=(technical?180:0)+(broad?55:0)+(edge.source?.[0]==='a'?40:0);
+    }
+    if(mode==='Discovery' && x.group!==y.group && !technical) value*=.52;
+    const at=n=>n.dates?.[0]||n.children?.map(p=>p.dates?.[0]).filter(Boolean).sort()[0];
+    const time=mode==='Evolution';
+    const left=time&&at(x),right=time&&at(y);
+    if(time && (!left || !right)) value+=90;
+    out.push(Object.assign([...edge],{forward:value+(left>right?110:0),backward:value+(right>left?110:0)}));
+  }
+  return out;
+}
+
 export function routesFrom(edges,start) {
   const neighbors = new Map(), paths = new Map([[start,[start]]]);
   for (const edge of edges) {
     const [a,b]=edge;
     if (!neighbors.has(a)) neighbors.set(a,[]);
     if (!neighbors.has(b)) neighbors.set(b,[]);
-    neighbors.get(a).push([b,cost(edge)]);
-    neighbors.get(b).push([a,cost(edge)]);
+    neighbors.get(a).push([b,edge.forward??cost(edge)]);
+    neighbors.get(b).push([a,edge.backward??cost(edge)]);
   }
   for (const rows of neighbors.values()) rows.sort(([a],[b])=>a<b?-1:a>b?1:0);
   const costs = new Map([[start,0]]), pending = new Set([start]);
@@ -45,11 +77,12 @@ export function unexpected(graph,index,origin,ai=false) {
   const pool=roots.filter(n=>(!ai || n.group===0) && !n.stub && !['Gist','Fork','Activity'].includes(n.kind));
   const featured=pool.filter(n=>n.preview || n.copy);
   const starts=origin?[origin]:featured.length>1?featured:pool;
+  const choicesGraph=ranked(graph);
   let fallback;
   for (let i=0;i<starts.length;i++) {
     const first=starts[(index+i)%starts.length];
     // Languages can connect two arbitrary projects. Discover via meaning first.
-    const paths=routesFrom(edges.filter(e=>e[2]!=='tech'),first.id);
+    const paths=routesFrom(choicesGraph,first.id);
     const choices=[];
     for (const end of pool) {
       const path=paths.get(end.id);
@@ -66,7 +99,7 @@ export function unexpected(graph,index,origin,ai=false) {
     if (choices.length) return choices[origin ? index%choices.length : 0].path;
   }
   if (!fallback && origin) {
-    const paths=routesFrom(edges,origin.id);
+    const paths=routesFrom(ranked(graph),origin.id);
     fallback=pool.map(n=>paths.get(n.id)).find(p=>p && p.length>=3 && p.length<=7);
   }
   return fallback || [];
@@ -75,7 +108,7 @@ export function unexpected(graph,index,origin,ai=false) {
 // Exclude every edge of the chosen walk to expose a different real route.
 export function alternative(edges,path) {
   const used=new Set(path.slice(1).map((id,i)=>[path[i],id].sort().join('|')));
-  const other=route(edges.filter(([a,b,k])=>k!=='tech' && !used.has([a,b].sort().join('|'))),path[0],path.at(-1));
+  const other=route(edges.filter(([a,b])=>!used.has([a,b].sort().join('|'))),path[0],path.at(-1));
   return other.length<=9?other:[];
 }
 
@@ -133,6 +166,11 @@ export async function why(panel,edge,byId,el) {
     else if (kind==='stack') { proof(a,line,left); proof(b,line,right); }
     else if ((verb && kind!=='archived') || kind==='course') proof(a,detail,line);
   }
+  const more=(type==='tech'||type==='concept')&&data?.detail?.more?.[from]?.[type==='tech'?to:byId.get(to).name];
+  if(more) for(const [file,line,role] of type==='tech'?more:[more]){
+    panel.append(el('small',role));
+    proof(from,file,line);
+  }
 }
 
 // Editorial questions set the endpoints. Compute every hop from the visible slice.
@@ -144,9 +182,35 @@ const guides={
   school:['iu7','albumentations-team/AlbumentationsX','Follow vision coursework into an open source library.'],
 };
 export function expedition(graph,kind) {
+  const personal={
+    roots:['University courses','Agent evaluation','From university projects to testing AI agents'],
+    vision:['Computer vision','Agent evaluation','Vision tools meet agent testing'],
+    gravity:['Space & physics','Space & flight','From black holes to a space game'],
+    china:['Chinese culture','Interactive storytelling','From Chinese culture to interactive worlds'],
+    music:['Music','Speech recognition','From composing music to recognizing speech'],
+    craft:['Agent design','Agent tools','From writing books to building tools']
+  }[kind];
+  if(Array.isArray(personal)) {
+    const [left,right,story]=personal,edges=ranked(graph);
+    const members=name=>graph.byId.get('Concept:'+name)?.children||[];
+    const options=[];
+    for(const a of members(left)){
+      const paths=routesFrom(edges,a.id);
+      for(const b of members(right)){
+        const path=paths.get(b.id);
+        if(!path || path.length<2 || kind==='craft'&&a.role!=='Book' ||
+            kind==='gravity'&&(b.group!==1||a.id!=='blackhole')) continue;
+        const score=path.length-(a.dates?.[0]<=b.dates?.[0]?1:0)
+          -(kind==='music'&&a.kind==='Music'?4:0)-(a.preview&&b.preview?.length?1:0);
+        options.push({path,score});
+      }
+    }
+    options.sort((a,b)=>a.score-b.score || a.path.join().localeCompare(b.path.join(),'en'));
+    return {path:options[0]?.path||[],story};
+  }
   if (!Object.hasOwn(guides,kind)) return;
   const [a,b,story]=guides[kind];
-  return {path:route(graph.edges.filter(e=>e[2]!=='tech'),a,b),story};
+  return {path:route(ranked(graph),a,b),story};
 }
 
 const tokenize=s=>s.toLowerCase().replace(/\b(?:llms?|large language models?)\b/g,'language models')
@@ -163,7 +227,7 @@ export function ask(graph,q) {
   const terms=[...new Set(tokenize(q))], rooms=[...graph.concepts,...graph.tech];
   const named=rooms.filter(h=>tokenize(h.name).every(w=>terms.includes(w)))
     .sort((a,b)=>q.indexOf(a.name.toLowerCase())-q.indexOf(b.name.toLowerCase()));
-  const paths=graph.edges.filter(e=>e[2]!=='tech');
+  const paths=ranked(graph);
   let walk=[],note;
   const tech=named.filter(h=>h.kind==='Technology');
   if (tech.length>1 && /combine|both|together|\band\b/.test(q)) {
@@ -171,7 +235,7 @@ export function ask(graph,q) {
     return {items,walk,note:'Uses all of '+tech.map(h=>h.name).join(' + ')};
   }
   if (named.length>=2 && /connect|between|link|journey|from|influenc/.test(q)) {
-    walk=route(graph.edges,named[0].id,named[1].id);
+    walk=route(paths,named[0].id,named[1].id);
     note='Shared evidence · open each step for its source.';
   }
   if (/university|coursework|college/.test(q) && /\bai\b|agents?/.test(q)) {
@@ -202,19 +266,25 @@ export function ask(graph,q) {
     if (hits.length && hits.length>=Math.ceil(terms.length*.65) && (!terms.includes('human')||hits.includes('human')))
       results.push([n,hits.reduce((s,t)=>s+(direct.has(t)?3:2),0)]);
   }
+  if(note && !walk.length) return {walk,items:[],note:'No matching route in this mode or month.'};
   if (walk.length) return {walk,note,items:walk.map(id=>graph.byId.get(id))};
   return {walk,items:[...named,...results.sort((a,b)=>b[1]-a[1]).map(([n])=>n)]};
 }
 
-async function sources(key) {
+export async function sources(key) {
   citations ||= fetch(new URL('./evidence.bin',import.meta.url)).then(r=>
     new Response(r.body.pipeThrough(new DecompressionStream('gzip'))).json());
-  const [digest,data]=await citations;
-  if (digest!==key) throw Error();
-  return data;
+  try {
+    const [digest,data]=await citations;
+    if (digest!==key) throw Error();
+    return data;
+  } catch(error) {
+    citations=null;
+    throw error;
+  }
 }
 
-function cite(panel,el,n,data,file,line) {
+export function cite(panel,el,n,data,file,line) {
   if (!file || !n.repo) return;
   const link=el('a',n.name+' · '+file+(line?' L'+line:'')+' ↗');
   link.target='_blank'; link.rel='noopener noreferrer';
@@ -260,7 +330,7 @@ export async function evolution(box,graph,hub,el,row,select,animate,month) {
   });
 }
 
-const origin=s=>({e:'TextRank + E5',a:'Curated',f:'Project files',s:'Technology',g:'GitHub topic',t:'Text match'})[s]||'Project';
+const origin=s=>({u:'Supporting storage',e:'TextRank + E5',a:'Curated',f:'Project files',s:'Technology',g:'GitHub topic',t:'Text match'})[s]||'Project';
 
 export async function signals(box,el,node,digest) {
   try {

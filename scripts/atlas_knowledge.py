@@ -1,6 +1,6 @@
 """Infer topics and explainable, bounded links from public project evidence."""
 from atlas_semantics import affirmative, communities, TYPES
-from collections import Counter
+from collections import Counter, defaultdict
 from atlas_intelligence import enrich, ontology, infer_families
 from atlas_signals import BOOK, infer, discover, layout, hierarchy
 from atlas_imports import import_index
@@ -291,7 +291,8 @@ def build(docs, similarity, curated=()):
                 explicit.append(['ajpegli','google/jpegli','uses',97,'README.md',readme.count('\n',0,hit.start())+1])
     if 'Albumentations' in systems and any(e[1]=='albumentations-team/AlbumentationsX' for e in explicit):
         systems['Albumentations'].insert(0,'albumentations-team/AlbumentationsX')
-    tech = technologies(docs, imports, manifests, package_line, packages)
+    witnesses=defaultdict(list)
+    tech = technologies(docs, imports, manifests, package_line, packages, witnesses)
     # Keep enrichment out of the pair scorer: matching a runtime is not a relationship.
     for label, (ids,rule) in ENRICH.items():
         hits = memberships(docs,fields,{label:(ids,rule)}).get(label,[])
@@ -307,7 +308,7 @@ def build(docs, similarity, curated=()):
     auto = phrases(docs,fields,concepts,similarity,aliases)
     for label,ids in auto.items():
         origins[label].update(dict.fromkeys(ids,'e'))
-    detail=enrich(docs,concepts,origins,tech)
+    detail=enrich(docs,concepts,origins,tech,witnesses)
     sections=hierarchy(concepts)
     detail['parents']=ontology(concepts,sections)
     detail['aliases']=aliases

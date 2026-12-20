@@ -55,7 +55,7 @@ for (const [id,links] of Object.entries(knowledge.detail.modules)) {
   }
 }
 for (const [i,ids] of Object.values(knowledge.concepts).entries()) {
-  assert.match(knowledge.evidence[i],/^[tfsgae]+$/);
+  assert.match(knowledge.evidence[i],/^[tfsgaeu]+$/);
   assert.equal(knowledge.evidence[i].length,ids.length);
 }
 for (const point of Object.values(knowledge.positions)) {

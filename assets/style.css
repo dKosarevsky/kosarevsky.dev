@@ -648,3 +648,11 @@ body:has(.atlas-wide) { overflow: hidden; }
 .dna-strip {display:flex;gap:3px;height:24px;margin:6px;transform:skewX(-14deg)}
 .dna-strip i {flex:1;border-radius:2px}
 @media(max-width:660px){.atlas-layers{display:grid;grid-template-columns:repeat(3,1fr);padding:6px;gap:3px}.atlas-layers button{font-size:11px;padding:6px 0}.atlas-layers button:last-child{margin:0}}
+.atlas-discover [data-intent],.atlas-flight select {width:128px;color:#c8ff82;background:#101e1d;border:1px solid #39564f;padding:7px;border-radius:6px;font:12px var(--mono)}
+.atlas-flight select {display:block;max-width:70vw;width:280px;margin:0 auto 10px}
+.atlas-flight select[hidden]{display:none}
+.atlas-inspect {width:100%;margin-top:10px;color:#c0ecff}
+.atlas-age {display:grid;grid-template-columns:1fr 1fr;gap:8px;font:12px/1.4 var(--mono);margin-top:6px}
+.atlas-age span {background:linear-gradient(90deg,#9ae6ff26 var(--width),transparent 0);padding:5px}
+.atlas-age span:nth-child(even){background:linear-gradient(90deg,#c8ff702b var(--width),transparent 0)}
+@media(max-width:760px){.atlas-discover{gap:5px}.atlas-discover select{min-width:0;width:42%;font-size:11px;padding:7px 2px}.atlas-discover [data-intent]{width:32%;font-size:11px}}
