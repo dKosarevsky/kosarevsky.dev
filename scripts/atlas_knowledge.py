@@ -1,4 +1,5 @@
 """Infer topics and explainable, bounded links from public project evidence."""
+from atlas_semantics import affirmative, communities, TYPES
 from collections import Counter
 from atlas_intelligence import enrich, ontology, infer_families
 from atlas_signals import BOOK, infer, discover, layout, hierarchy
@@ -64,7 +65,7 @@ def evidence(doc):
     page.feed(doc.get('html', ''))
     title = clean(doc['name'] + ' ' + ' '.join(doc.get('topics', [])))
     intro = clean(' '.join([doc.get('copy', ''), doc.get('description',''), *page.parts]))[:750]
-    body = clean(doc['files'].get('README.md','')[:6000])[:1200]
+    body = clean(' '.join(affirmative(doc['files'].get('README.md','')[:6000])))[:1200]
     if len(intro)<100:
         for file,parser in [('pyproject.toml',tomllib),('Cargo.toml',tomllib),('package.json',json)]:
             try:
@@ -164,7 +165,8 @@ def public_lines(text):
 
 
 def build(docs, similarity, curated=()):
-    fields = [evidence(d) for d in docs]
+    original=[evidence(d) for d in docs]
+    fields = [[f[0], ' '.join(affirmative(f[1])),*f[2:]] for f in original]
     texts = [re.sub(r'\b(?:axiom|labs?|bmstu|github|badges?|license)\b', '', '. '.join(f)) for f in fields]
     matrix = similarity(texts + ANCHORS)
     topics = {}
@@ -176,7 +178,7 @@ def build(docs, similarity, curated=()):
             label = exemplar.get('label')
             if j != i and not exemplar.get("stub") and label is not None and label < 7 and matrix[i][j] >= .45:
                 scores[label] = max(scores[label], float(matrix[i][j]) * .86)
-        predicted = 7 if doc.get('stub') else infer(doc, fields[i], scores, classify)
+        predicted = 7 if doc.get('stub') else infer(doc, original[i], scores, classify)
         topics[doc['id']] = doc.get('label', predicted)
         if 'label' in doc and not doc.get('stub'):
             checks.append((doc['label'],predicted))
@@ -198,7 +200,7 @@ def build(docs, similarity, curated=()):
     discover_topics(concepts,docs)
     tagged=sorted(set(concepts)-defined)
     signals = {d['id']:{c for c,ids in concepts.items() if d['id'] in ids} for d in docs}
-    docs=[{**d,'files':{p:'\n'.join(public_lines(s)) if p.endswith('.md') else s
+    docs=[{**d,'files':{p:'\n'.join(affirmative('\n'.join(public_lines(s)))) if p.endswith('.md') else s
                        for p,s in d['files'].items()}} for d in docs]
     # Pre-filter candidate pairs before scanning individual reference lines.
     sources = [' '.join(t.lower() for f,t in d['files'].items()
@@ -224,7 +226,7 @@ def build(docs, similarity, curated=()):
                 hit = re.search(pattern,text,re.I)
                 if hit:
                     prefix=text[max(0,hit.start()-140):hit.start()]
-                    kind='inspired' if re.search(r'inspired by\s+(?:the\s+)?\[?[^\n.!?]{0,80}$',prefix,re.I) else 'ref'
+                    kind='inspired' if re.search(r'inspired by\s+(?:the\s+)?\[?[^\n.!?]{0,80}$',prefix,re.I) else ('case' if '/case-studies/' in file else 'ref')
                     yield [doc['id'],docs[dst]['id'],kind,95,file,text.count('\n',0,hit.start())+1]
 
     for i, a in enumerate(docs):
@@ -296,13 +298,20 @@ def build(docs, similarity, curated=()):
         members = list(dict.fromkeys(concepts.get(label,[])+hits))
         if len(members)>1:
             concepts[label]=members
+    if 'Web applications' in concepts:
+        concepts['Web applications']=[i for i in concepts['Web applications'] if i not in concepts.get('Browser games',[])]
+        if len(concepts['Web applications'])<2:
+            del concepts['Web applications']
     origins=discover(docs,fields,concepts,{**CONCEPTS,**ENRICH},tech,tagged,imports)
-    auto = phrases(docs,fields,concepts,similarity)
+    aliases={}
+    auto = phrases(docs,fields,concepts,similarity,aliases)
     for label,ids in auto.items():
         origins[label].update(dict.fromkeys(ids,'e'))
     detail=enrich(docs,concepts,origins,tech)
     sections=hierarchy(concepts)
     detail['parents']=ontology(concepts,sections)
+    detail['aliases']=aliases
+    communities(docs,systems,concepts,explicit+proofs)
     infer_families(systems, concepts, explicit+proofs, docs)
     families(concepts, systems, explicit+selected)
     positions=layout(concepts,systems,explicit+selected)
@@ -342,9 +351,9 @@ def build(docs, similarity, curated=()):
     supported=sum(len(row.replace('a','')) for row in provenance if len(row.replace('a',''))>=2)
     audit=[sum(a==b for a,b in checks),len(checks),supported,sum(map(len,provenance))]
     return {'topics':topics,'edges':explicit+selected,'proofs':proofs,'stubs':stubs,
-            'tech':tech,'auto':auto,'collections':collections,'cuts':cuts,'revisions':revisions,'formats':formats(docs,fields,topics),
+            'tech':tech,'auto':auto,'collections':collections,'cuts':cuts,'revisions':revisions,'formats':formats(docs,[original[i] for i in rows],topics),
             'concepts':concepts,'systems':systems,'evidence':provenance,'audit':audit,
-            'detail':detail,'sections':sections,'positions':positions}
+            'types':''.join(TYPES.get(name,'c') for name in concepts),'detail':detail,'sections':sections,'positions':positions}
 
 
 # Block weak shortcuts and false positives, but allow future explicit evidence.
@@ -416,7 +425,9 @@ def reference(src, target, manifest, deps, names, source):
     file = 'README.md'
     if file not in src['files']:
         return
-    for phrase, kind in [(r'\b(?:verifies|tests compliance of|validates the implementation of)\b','verifies'),
+    for phrase, kind in [(r'\b(?:documents the use of|documents the api of|reference manual for)\b','documents'),
+                         (r'\b(?:uses the same method as|shares a method with)\b','method'),
+                         (r'\b(?:verifies|tests compliance of|validates the implementation of)\b','verifies'),
                          (r'\b(?:experiments? with|experimental study of)\b','experiment'),
                          (r'\b(?:evaluates?|benchmarks?|measures the performance of)\b','evaluates'),
                          (r'\b(?:demonstrates?|working example of)\b','demonstrates'),

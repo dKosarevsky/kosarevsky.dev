@@ -57,18 +57,26 @@ export async function readPublic(url, html = false) {
   }
 }
 
-const manifests = ['README.md','requirements.txt','scripts/atlas-requirements.txt','package.json','pyproject.toml','Cargo.toml','action.yml','action.yaml'];
+const manifests = ['README.md','pubspec.yaml','requirements.txt','scripts/atlas-requirements.txt','package.json','pyproject.toml','Cargo.toml','action.yml','action.yaml'];
 export function sourceFiles(paths) {
   const workflows = paths.filter(p=>/^\.github\/workflows\/[\w.-]+\.ya?ml$/.test(p)).sort().slice(0,12);
   const safe = paths.filter(p=>/^(?:[\w-]+\/){0,4}[\w-]+\.(?:py|rs|js|mjs|ts|tsx|jsx)$/.test(p) &&
     !/(^|\/)(?:vendor|build|dist|node_modules|tests?|examples?|migrations|target)\//i.test(p));
-  const rank = p => (/^(main|cli|lib|index|service|app)\./.test(p.split('/').at(-1)) ? 0 : 10) + p.split('/').length;
+  const rank = p => {
+    const base=p.split('/').at(-1);
+    const relevance=/^(main|cli|lib|index|service|app|pubspec)\./.test(base)?0:
+      /api|router|model|server|engine|core|inference|worker|render|parser|adapter/.test(base)?4:10;
+    return relevance+p.split('/').length+(/(template|fixture|^docs\/|^scripts\/|^tools\/|^__init__|\/__init__)/.test(p)?14:0);
+  };
   const code = safe.filter(p=>!/(^|\/)test_/.test(p)).sort((a,b)=>rank(a)-rank(b) || a.localeCompare(b,'en')).slice(0,5);
+  const secondary=paths.filter(p=>/^(?:[\w-]+\/){0,4}(?:pubspec\.yaml|[\w-]+\.(?:dart|sql|glsl|vert|frag|go|kt|cpp|cs|java|swift))$/.test(p) &&
+    !/(^|\/)(?:vendor|build|dist|node_modules|tests?|examples?|migrations|target|generated)\//i.test(p))
+    .sort((a,b)=>rank(a)-rank(b) || a.localeCompare(b,'en')).slice(0,3);
   const extra = paths.filter(p=>/^(?:[\w-]+\/){1,3}(?:package\.json|pyproject\.toml|Cargo\.toml|requirements\.txt|README\.md|overview\.md|architecture\.md)$/.test(p) &&
     !/(^|\/)(?:vendor|build|dist|node_modules|tests?|examples?|migrations|target)\//i.test(p))
     .sort().slice(0,5);
   const reports = paths.filter(p=>/^(?:lab_\d+\/report|8sem\/networks)\.md$/.test(p)).sort().slice(0,10);
-  return [...manifests.filter(p=>paths.includes(p)), ...workflows,...code,...reports,...extra];
+  return [...manifests.filter(p=>paths.includes(p)), ...workflows,...code,...reports,...extra,...secondary.filter(p=>!manifests.includes(p))];
 }
 
 export function isStub(paths) {
@@ -80,7 +88,7 @@ export async function collect(data, metadata, read = readPublic, inventory) {
     .filter(n=>!n.parent && !['Activity','Gist','Fork'].includes(n.kind))
     .map(n => ({
       label: /^(repo|site):/.test(n.id) ? undefined : n.group,
-      id:n.id, name:n.name, repo:n.repo, copy:n.copy, language:n.language,
+      created:n.dates?.[0],id:n.id, name:n.name, repo:n.repo, copy:n.copy, language:n.language,
       host:n.links.find(([host])=>host.endsWith('.kosarevsky.dev'))?.[0],
       ...metadata.get(n.repo), files:{},
     }));

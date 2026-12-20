@@ -3,11 +3,15 @@ import {galaxies} from '../assets/atlas-space.js';
 
 // Relax a weighted spring network at build time. Work in label-sized units so
 // even isolated groups keep their own space on a phone. No solver in the client.
-export function web(k) {
+export function network(k) {
   const nodes=Object.entries(k.topics).map(([id,group])=>({id,name:id,group,role:k.formats?.[id]||'Project',
     pos:k.positions?.[id],stub:k.stubs?.includes(id)}));
   for (const id of ['google/jpegli','albumentations-team/AlbumentationsX']) nodes.push({id,name:id,group:7,parent:'activity'});
-  const {sky,bridges}=galaxies(snapshot(nodes,null,k));
+  return galaxies(snapshot(nodes,null,k));
+}
+
+export function web(k) {
+  const {sky,bridges}=network(k);
   const links=bridges.map(([a,b,,,s])=>[sky.indexOf(a),sky.indexOf(b),s]);
   function relax(ratio) {
     const w=Math.sqrt(sky.length*ratio), h=w/ratio;

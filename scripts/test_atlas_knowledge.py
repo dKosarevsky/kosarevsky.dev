@@ -309,3 +309,40 @@ class IntelligenceTest(unittest.TestCase):
             a=doc('a')
             a['files']={'README.md':verb+' https://github.com/org/b'}
             self.assertEqual(build([a,doc('b',repo='org/b')],matrix)['edges'][0][:3],['a','b',kind])
+
+    def test_distinguish_evidence_and_ignore_unsupported_claims(self):
+        from atlas_intelligence import enrich
+        from atlas_semantics import affirmative
+        text='Does not support Flink\n## Roadmap\nWebGL\n### Details\nRust\n## Usage\nCLI'
+        self.assertEqual(list(affirmative(text)),['','','','','','## Usage','CLI'])
+        a=doc('a',samples={'tests/ui.ts':"test('human and agent documentation links resolve locally', check)"})
+        a['files']={'adapter_templates.py':'def monte_carlo(): pass',
+                    'ui.ts':'const example = "https://example.org/demo.jsonl";'}
+        found=enrich([a],{},{},{})['features']['a']
+        self.assertNotIn('Human–agent play',found)
+        self.assertEqual(found['Monte Carlo'][2],'Example')
+        self.assertEqual(found['JSON Lines'][2],'Mention')
+
+    def test_toolchains_and_local_module_evidence(self):
+        from atlas_semantics import extra_sources, module_edges, TYPES
+        a=doc('a')
+        a['files']={'pubspec.yaml':'dependencies:\n  flutter:\n    sdk: flutter',
+                    'main.dart':"import 'package:flutter/widgets.dart';",
+                    'scene.js':"canvas.getContext('webgl2')",'fx.frag':'void main(){}',
+                    'data.sql':'SELECT 1','tests/example.java':'example'}
+        self.assertEqual({r[0] for r in extra_sources(a)}, {'Flutter','Dart','WebGL','GLSL','SQL'})
+        files={'lib/a.py':'from .b import x\nimport external','lib/b.py':'x=1',
+               'app.ts':"import {x} from './lib/x.js'",'lib/x.ts':'export const x=1;'}
+        self.assertEqual(list(module_edges(files)),[['app.ts',1,'lib/x.ts'],['lib/a.py',1,'lib/b.py']])
+        self.assertEqual([TYPES[s] for s in ('Monte Carlo','Parquet','Human–agent play')],['a','f','m'])
+
+    def test_discover_only_integrated_families(self):
+        from atlas_semantics import communities
+        docs=[doc(name,created='2026-01') for name in 'abc']
+        links=[['a','b','ref'],['a','c','ref'],['b','c','ref']]
+        groups={}
+        communities(docs,groups,{'Topic':'abc'},links)
+        self.assertFalse(groups)
+        links[0][-1]='uses'
+        communities(docs,groups,{'Topic':'abc'},links)
+        self.assertEqual(groups,{'a network':['a','b','c']})

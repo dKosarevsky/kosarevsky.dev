@@ -1,4 +1,5 @@
 """Bounded structural evidence. Never publish arbitrary identifiers or test text."""
+from atlas_semantics import affirmative, extra_sources, module_edges, NEGATIVE
 import ast
 from collections import defaultdict
 import re
@@ -72,15 +73,30 @@ def role(name, row, doc):
 def enrich(docs, concepts, origins, tech):
     signals = defaultdict(dict)
     features = {}
+    modules={}
     for doc in docs:
         key = doc['id']
         found = {}
+        links=list(module_edges(doc['files']))[:4]
+        if links:
+            modules[key]=links
+        for name,origin,path,line in extra_sources(doc):
+            if not any(r[0]==key for r in tech.get(name,[])):
+                tech.setdefault(name,[]).append([key,origin,path,line])
+        priority=['Mention','Verification','Example','Implementation']
         def record(name, file, line, mode):
-            found.setdefault(name,[file,line,mode])
+            if re.search(r'template|fixture|^examples?/|^docs/|^scripts/check_',file) and mode=='Implementation':
+                mode='Example'
+            if name not in found or priority.index(mode)>priority.index(found[name][2]):
+                found[name]=[file,line,mode]
         def scan(text, file, line, mode):
             text = re.sub(r'(?<=[a-z])(?=[A-Z])',' ',text)
             text = re.sub('[-_]+',' ',text)
+            if NEGATIVE.search(text):
+                return
             for name,rx in RULES.items():
+                if name=='Human–agent play' and not re.search(r'\b(play|match|turn|game|players?|moves?)\b',text,re.I):
+                    continue
                 if rx.search(text):
                     record(name,file,line,mode)
         for file,text in sorted(doc['files'].items()):
@@ -97,9 +113,9 @@ def enrich(docs, concepts, origins, tech):
                 if re.search(r'\b(?:WebSocketPair|WebSocketUpgrade|new WebSocket)\b|[Uu]pgrade.{0,30}websocket',s,re.I):
                     record('WebSocket streaming',file,line,'Implementation')
                 if re.search(r'\.(?:jsonl|ndjson)\b',s,re.I):
-                    record('JSON Lines',file,line,'Implementation')
+                    record('JSON Lines',file,line,'Implementation' if re.search(r'\b(open|read|write|load|dump|parse)\w*\(',s) else 'Mention')
                 if re.search(r'(?:\.parquet\b|read_parquet|to_parquet)',s):
-                    record('Parquet',file,line,'Implementation')
+                    record('Parquet',file,line,'Implementation' if re.search(r'(read|write|to)_parquet\(',s) else 'Mention')
                 if re.search(r'\b(?:argparse\.ArgumentParser|typer\.Typer|clap::Parser)\b',s):
                     record('CLI command',file,line,'Implementation')
                 if re.search(r'\b(?:app|router)\.(?:get|put|post|patch|delete)\([\x27"]/|\.route\([\x27"]/',s):
@@ -119,13 +135,13 @@ def enrich(docs, concepts, origins, tech):
                     record('Test scenario',file,line,'Verification')
                     scan(match[1],file,line,'Verification')
         if not re.search(r'\bplanned\b',doc.get('description','') or '',re.I):
-            for line,s in enumerate(doc['files'].get('README.md','').splitlines()[:250],1):
+            for line,s in enumerate(list(affirmative(doc['files'].get('README.md','')))[:250],1):
                 if not re.search(r'\b(?:planned|roadmap|todo|not yet|unsupported)\b',s,re.I):
                     scan(s[:500],'README.md',line,'Mention')
         if found:
             features[key]=found
         for name,(_,_,mode) in found.items():
-            if name in RULES and mode!='Verification':
+            if name in RULES and mode in ('Implementation','Mention'):
                 signals[name][key]='t' if mode=='Mention' else 'f'
     for name,rows in signals.items():
         if len(rows)<2:
@@ -136,12 +152,12 @@ def enrich(docs, concepts, origins, tech):
     by_id={d['id']:d for d in docs}
     roles={name:[role(name,row[1:],by_id[row[0]]) for row in rows]
            for name,rows in tech.items()}
-    return dict(features=features,roles=roles)
+    return dict(features=features,roles=roles,modules=modules)
 
 
 def ontology(concepts, sections):
     # A strict superset within a field, with lexical evidence or an explicit broader term.
-    broader = {'Image augmentation':'Computer vision','Image processing':'Computer vision',
+    broader = {'LLM evaluation':'Model benchmarking','Image augmentation':'Computer vision','Image processing':'Computer vision',
                'Speech recognition':'Voice interfaces','Leaderboard submissions':'Anvil leaderboard',
                'Agent reliability':'Agent evaluation','Agent games':'Agent environments',
                'Data pipelines':'Data engineering','Interactive atlases':'Interactive visualization'}

@@ -366,3 +366,74 @@ test('precomputed map covers every galaxy and ignores image availability',()=>{
     assert(k[h.id].every(v=>v>=0 && v<=1000));
   }
 });
+
+import {project} from '../assets/atlas-layers.js';
+import {assess,stabilize} from './atlas-quality.mjs';
+
+test('layer changes keep project identity and only offer real walks in each snapshot',()=>{
+  const nodes=makeAtlas(projects);
+  for (const month of ['2010-01','2023-05',null]) {
+    const graph=snapshot(nodes,month);
+    const home=galaxies({...graph},month);
+    const members=g=>g.sky.flatMap(h=>h.children);
+    for (const name of ['Ideas','Technology','Evolution','Research']) {
+      const view=project(graph,name,data=>galaxies(data,month));
+      const stars=members(view);
+      assert.equal(stars.length,new Set(stars).size);
+      assert.deepEqual(new Set(stars.map(n=>n.id)),new Set(members(home).map(n=>n.id)));
+      assert(stars.every(n=>graph.byId.get(n.id)===n));
+      for (const h of view.sky) {
+        assert(view.web[h.id].every(v=>v>=0 && v<=1000));
+        for(const [,paths] of h.portals) for(const {path} of paths) assert(validWalk(graph.edges,path));
+      }
+    }
+  }
+});
+
+test('priority and independent support remain bounded and the audit names its denominators',()=>{
+  const graph=galaxies(snapshot(makeAtlas(projects)));
+  assert.deepEqual(new Set(graph.bridges.map(row=>row[6])),new Set([0,1,2]));
+  for(const h of graph.sky) for(const [i,[,paths,weight]] of h.portals.entries()) {
+    const best=paths[0];
+    assert(weight*100<=best.score+6.001);
+    if (i) assert(h.portals[i-1][1][0].tier<=best.tier);
+  }
+  const audit=assess(knowledge,knowledge);
+  assert.match(audit,/P@3 \d+\/\d+ · P@5 \d+\/\d+/);
+  assert.match(audit,/Positive fixtures \d\/4 · False links in negative fixtures \d\/5/);
+  const fixture={...knowledge,edges:[],proofs:[],systems:{},concepts:{},tech:{},topics:{'agent-alibi':1,streamsplit:5}};
+  assert.match(assess(fixture,fixture),/negative fixtures 0\/5/);
+  fixture.edges.push(['agent-alibi','streamsplit','ref',95]);
+  assert.match(assess(fixture,fixture),/negative fixtures 1\/5/);
+  const previous={systems:{'a network':['a','b','c']}};
+  const current={systems:{'b network':['a','b','c','d']}};
+  stabilize(previous,current);
+  assert.deepEqual(current.systems,{'a network':['a','b','c','d']});
+  const gone={systems:{'b network':['b','c']}};
+  stabilize(previous,gone);
+  assert.equal(gone.systems['a network'],undefined);
+});
+
+test('navigator uses intersections and never infers historical causality from a path',()=>{
+  const graph=snapshot(makeAtlas(projects));
+  const items=ask(graph,'Which projects combine Rust and Python?').items;
+  assert(items.length);
+  for(const label of ['Rust','Python']) assert(items.every(n=>graph.byId.get('Technology:'+label).children.includes(n)));
+  for(const [q,re] of [
+    ['How did his university projects influence his AI research?',/do not establish/],
+    ['What connects music, speech recognition and AI?',/thematic/],
+    ['Show me the journey from computer vision to agent evaluation.',/evidence/]
+  ]) {
+    const answer=ask(graph,q);
+    assert.match(answer.note,re);
+    assert(validWalk(graph.edges,answer.walk));
+  }
+});
+
+test('sampling favors domain code and bounds additional languages',()=>{
+  const files=sourceFiles(['docs/template.py','src/main.ts','engine.py','lib/a.dart','pubspec.yaml','tests/demo.kt','scene.frag','vendor/x.java','../x.sql','data.sql']);
+  assert(files.indexOf('src/main.ts')<files.indexOf('docs/template.py'));
+  assert.equal(files.filter(f=>f==='pubspec.yaml').length,1);
+  assert(!files.some(f=>/demo|vendor|\.\./.test(f)));
+  assert(files.length<=6);
+});

@@ -8,6 +8,7 @@ export function delivery(source) {
   const {revisions={},proofs,tech,detail,raw,...k}=JSON.parse(line.exec(source)[1]);
   const evidence={revisions,proofs,detail,tech:Object.fromEntries(Object.entries(tech)
     .map(([name,rows])=>[name,rows.map(([,type,file,line])=>file?[type,file,line]:[type])]))};
+  k.aliases=detail?.aliases;
   k.web=web({...k,tech});
   k.sources=createHash('sha256').update(JSON.stringify(evidence)).digest('hex').slice(0,12);
   k.tech=Object.fromEntries(Object.entries(tech).map(([label,items])=>[label,items.map(([id])=>[id])]));

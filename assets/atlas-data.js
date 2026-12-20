@@ -54,6 +54,8 @@ export function connections(nodes, knowledge = index.knowledge) {
 
 export function explain([a,,kind,,detail], from) {
   return {
+    case:a===from?'Studies a case from':'Featured in a case study',
+    documents:a===from?'Documents':'Documented by',method:'Shares a method',
     verifies:a===from?'Verifies':'Verified by',
     experiment:a===from?'Experiments with':'Used in an experiment',
     evaluates:a===from?'Evaluates':'Evaluated by',
@@ -209,7 +211,10 @@ export function snapshot(all, month, knowledge = index.knowledge) {
       if (children.length<(kind==='Technology'?1:2)) continue;
       const group = children[0].group;
       const hub = {name,id:kind+':'+name,kind,group,color:groups[group][1],hub:true,children};
-      if (kind==='Concept') hub.section=knowledge.sections?.[i];
+      if (kind==='Concept') {
+        hub.section=knowledge.sections?.[i];
+        hub.facet=knowledge.types?.[i]||'c';
+      }
       if (kind==='Concept' || kind==='Technology') {
         byId.set(hub.id,hub);
         for (const n of children) {
@@ -222,6 +227,7 @@ export function snapshot(all, month, knowledge = index.knowledge) {
           }
           else edge.source=[knowledge.evidence?.[i]?.[ids.indexOf(n.id)]||'a'];
           if (!tech) {
+            edge.facet=hub.facet;
             edge.cut=!month && knowledge.cuts?.includes(name);
             edge[3]=Math.max(15,76-children.length*4-(edge.source[0]==='a'?12:0)
               -(['Databases','Language models','Developer productivity','Web applications','Web APIs'].includes(name)?16:0));
@@ -250,5 +256,5 @@ export function snapshot(all, month, knowledge = index.knowledge) {
   const folders=['Agents & models','Sound & music','Games','Research & culture','Data & vision','Engineering & learning']
     .map((name,i)=>({name,kind:'Field',id:'Field:'+i,color:groups[i][1],group:i,hub:true,
       children:concepts.filter(h=>h.section===i)})).filter(h=>h.children.length);
-  return {web:knowledge.web,seen:knowledge.seen,digest:knowledge.sources,nodes,byId,roots,edges,count,topics,concepts,systems,collections,tech,folders,since,changes};
+  return {web:knowledge.web,aliases:knowledge.aliases,seen:knowledge.seen,digest:knowledge.sources,nodes,byId,roots,edges,count,topics,concepts,systems,collections,tech,folders,since,changes};
 }

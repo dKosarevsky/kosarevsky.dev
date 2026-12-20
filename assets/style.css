@@ -634,3 +634,17 @@ body:has(.atlas-wide) { overflow: hidden; }
 .atlas-evolution[open] { border-left:1px solid #445054; padding-left:12px; }
 .atlas-evolution .atlas-lit { color:var(--lime);background:#c8ff6415; }
 .atlas-evolution small { font:11px var(--mono); }
+
+.atlas-layers {display:flex; gap:5px; padding:5px 14px; border-inline:1px solid #303934; background:#0c1216}
+.atlas-layers button,.atlas-dna summary,.dna button {font:12px/1.4 var(--mono); border:1px solid #34434c; border-radius:20px; padding:7px 12px; color:#bdd3df; cursor:pointer}
+.atlas-layers button:last-child {margin-left:auto}
+.atlas-layers button[aria-pressed=true],.atlas-layers button:hover,.dna button:hover {background:#baf0ff19;color:#9fe5ff;border-color:#6099ad}
+.atlas-dna {margin:12px 0}
+.atlas-dna summary {color:var(--lime);list-style:none;text-align:center}
+.atlas-dna select,.atlas-compare select {width:100%;padding:9px 4px;border-radius:6px;margin:8px 0;background:#111e26;border:1px solid #486170;color:#e8faff;font:12px var(--mono)}
+.atlas-compare select {width:49%}
+.dna button {padding:4px 6px;margin:2px 2px 0 0;max-width:100%;overflow-wrap:anywhere}
+.dna p {font:12px/1.45 var(--mono);margin:10px 0 4px}
+.dna-strip {display:flex;gap:3px;height:24px;margin:6px;transform:skewX(-14deg)}
+.dna-strip i {flex:1;border-radius:2px}
+@media(max-width:660px){.atlas-layers{display:grid;grid-template-columns:repeat(3,1fr);padding:6px;gap:3px}.atlas-layers button{font-size:11px;padding:6px 0}.atlas-layers button:last-child{margin:0}}

@@ -1,5 +1,6 @@
 import { writeFile, appendFile } from 'node:fs/promises';
 import { execFileSync } from 'node:child_process';
+import { assess,stabilize } from './atlas-quality.mjs';
 import { delivery } from './atlas-delivery.mjs';
 import { paths as curated } from '../assets/atlas-data.js';
 import { collect } from './atlas-sources.mjs';
@@ -315,9 +316,12 @@ async function main() {
     baseline=JSON.parse(/^export const knowledge = (.*);$/m.exec(previous)[1]);
     data.knowledge.history=history(baseline,data.knowledge,new Date().toISOString().slice(0,7));
   }
+  stabilize(baseline,data.knowledge);
   observations(baseline,data.knowledge,documents,new Date().toISOString().slice(0,7));
   const reviewed=documents.filter(d=>d.label!=null && data.knowledge.predictions[d.repo]);
   console.log('First predictions now reviewed',reviewed.length,'correct',reviewed.filter(d=>data.knowledge.predictions[d.repo][2]===d.label).length);
+  const audit=assess(data.knowledge,baseline);
+  console.log(audit);
   const source = serialize(data);
   if (process.argv.includes('--dry-run')) return;
   await writeFile(new URL('../assets/atlas-index.js',import.meta.url),source);
@@ -328,7 +332,7 @@ async function main() {
       const summary=changes(baseline,data.knowledge).map(([n,plus,minus],i)=>
         '| '+labels[i]+' | '+n+' | +'+plus+' | −'+minus+' |');
       if (process.env.GITHUB_STEP_SUMMARY) await appendFile(process.env.GITHUB_STEP_SUMMARY,
-        ['## Atlas changes','Leave-one-out agreement '+right+'/'+total+' · concept support beyond ID lists '+independent+'/'+count,'','| Index | Current | Added | Removed |','|---|---:|---:|---:|',...summary,''].join('\n'));
+        ['## Atlas changes',audit,'','Leave-one-out agreement '+right+'/'+total+' · concept support beyond ID lists '+independent+'/'+count,'','| Index | Current | Added | Removed |','|---|---:|---:|---:|',...summary,''].join('\n'));
     } catch {
       console.warn('Atlas comparison unavailable. Proceeding with validated inputs.');
     }
