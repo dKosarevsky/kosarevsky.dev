@@ -6,6 +6,28 @@ const key=(a,b)=>[a,b].sort().join('|');
 const overlap=(old,ids)=>ids.filter(id=>old.includes(id)).length/new Set([...ids,...old]).size;
 
 export function stabilize(previous,k) {
+  // Collections remain searchable during probation. Require two snapshots,
+  // a stable core and a subject link beyond the defining label.
+  if(k.collections)k.homes=k.collections.filter(name=>{
+    const ids=k.concepts[name], prior=previous?.concepts?.[name];
+    if(ids.length<3 || !previous?.collections?.includes(name)||!prior||overlap(prior,ids)<.75)return false;
+    const team=new Set(ids),support=new Set();
+    const parents=k.detail?.parents||{};
+    for(const [a,b,type] of k.edges)
+      if(team.has(a)&&team.has(b)&&!['similar','stack'].includes(type)){support.add(a);support.add(b);}
+    for(const [label,members] of Object.entries(k.concepts)){
+      // Distinct file operations can corroborate an existing subject.
+      // A format on its own is still ineligible as a home.
+      if(label!==name&&['Parquet','JSON Lines'].includes(label)){
+        const users=members.filter(id=>team.has(id)&&k.detail?.features?.[id]?.[label]?.[2]==='Implementation');
+        if(users.length>=2)for(const id of users)support.add(id);
+      }
+      if(label===name||parents[label]===name||parents[name]===label||['Databases','Web APIs','Web applications','Service deployment','Administration panels','Schema contracts','JSON Lines','Parquet'].includes(label))continue;
+      const shared=members.filter(n=>team.has(n));
+      if(shared.length>1)for(const n of shared)support.add(n);
+    }
+    return support.size>=2 && !['Administration panels','JSON Lines','Parquet','Schema contracts'].includes(name);
+  });
   // Reuse a network name only while its original root is still public and in the family.
   for (const [name,ids] of Object.entries(k.systems)) {
     if (!name.endsWith(' network')) continue;

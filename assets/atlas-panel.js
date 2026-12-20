@@ -203,7 +203,7 @@ export function initPanel(host, all, motion, {stats,groups,slice,explain,sky,mon
       let target=list;
       if(ids.length>5){
         target=el('details','','atlas-steps');
-        target.append(el('summary','Via '+tracing[ids.length>>1].name+' · Show all '+(ids.length-1)+' hops'));
+        target.append(el('summary','Via '+(tracing.filter((n,i)=>i&&i<ids.length-1&&n.hub).slice(0,3).map(n=>n.name).join(' → ')||tracing[ids.length>>1].name)+' · Show all '+(ids.length-1)+' hops'));
         list.append(target);
       }
       for (let i=1; i<tracing.length; i++) relation(tracing[i-1],tracing[i],target);
@@ -259,7 +259,7 @@ export function initPanel(host, all, motion, {stats,groups,slice,explain,sky,mon
       b.onclick = back;
       nav.append(b);
     }
-    const title = el('span',selected ? selected.role || selected.kind : matches ? matches.length+' results' : branch?.name || ({sky:(layer||'Universe 11.0')+' · '+graph.sky.length+(layer?' groups':' galaxies'),story:'My story',tech:'Technology',topics:'Explore by topic',concepts:'Shared ideas',systems:'Explore ecosystems'})[mode]);
+    const title = el('span',selected ? selected.role || selected.kind : matches ? matches.length+' results' : branch?.name || ({sky:(layer||'Universe 12.0')+' · '+graph.sky.length+(layer?' groups':' galaxies'),story:'My story',tech:'Technology',topics:'Explore by topic',concepts:'Shared ideas',systems:'Explore ecosystems'})[mode]);
     title.setAttribute('role','status');
     nav.append(title);
     if (tracing) {
@@ -331,8 +331,8 @@ export function initPanel(host, all, motion, {stats,groups,slice,explain,sky,mon
       list.append(all);
     } else {
       if (openSky() && layer) {
-        if(layer==='Lens')optics.lens(graph,list,el,sky,journey,tools,explain,fx.parallel);
-        fx.legend(graph,el,list,sky,choose);
+        if(layer==='Lens')optics.lens(graph,list,el,sky,journey,tools,explain,fx.parallel,fx.excerpt);
+        fx.legend(graph,el,list,sky,choose,explore);
         if (layer==='Evolution') fx.compare(list,graph,month,months,slice,el);
       }
       if(openSky()&&!month&&roots.some(n=>n.arrived)){

@@ -1,6 +1,6 @@
 // An explicit Lens visit is the only entry point. Render on the map's existing
 // clock so visibility, pause, keyboard focus and reduced motion stay in sync.
-export function lens(graph,list,el,sky,journey,tools,explain,parallel){
+export function lens(graph,list,el,sky,journey,tools,explain,parallel,excerpt){
   const {byId,month}=graph;
   const rows=[];
   const menu=el('select'),summary=el('p','','atlas-note'),facts=el('div','','atlas-why');
@@ -48,6 +48,16 @@ export function lens(graph,list,el,sky,journey,tools,explain,parallel){
     summary.textContent=item.text.join(' → ');
     fly.onclick=()=>journey(r.path,true,summary.textContent);
     facts.replaceChildren(el('small',direct?edge[2]==='domain'?'Author recommendation':edge[2]==='similar'?'Text similarity':'Documented relationship':r.tier===2?'Shared infrastructure or format':'Shared idea'));
+    if(!direct){
+      const skip=el('button','What if? Exclude '+reason,'atlas-more');
+      skip.onclick=()=>{
+        const edges=tools.ranked(graph,graph.edges.filter(([a,b])=>b!==members[1].id));
+        const ids=tools.route(edges,first.id,last.id);
+        if(ids.length)journey(ids,true,'Without '+reason);
+        else skip.textContent='No remaining route in this mode';
+      };
+      facts.append(skip);
+    }
     if(change)facts.append(el('p',change[4]+' · '+(change[2]?change[2]+' → ':'New crossing · ')+change[3]));
     if(!direct){
       const seen=members[1].children.filter(n=>n.dates?.[0]).sort((x,y)=>x.dates[0].localeCompare(y.dates[0]));
@@ -60,13 +70,16 @@ export function lens(graph,list,el,sky,journey,tools,explain,parallel){
         facts.append(el('p',n.name+' · '+(n.copy||n.role||n.kind)));
         if(direct){
           if(edge[0]===n.id && data.revisions[n.id] && data.proofs && !['similar','domain','archived','stack'].includes(edge[2]))
-            tools.cite(facts,el,n,data,edge[4],edge[5]);
+            {tools.cite(facts,el,n,data,edge[4],edge[5]);excerpt(facts,el,n,data,{file:edge[4],line:edge[5]});}
         }else{
           const hit=data.detail.features[n.id]?.[reason];
           const e=graph.edges.find(([x,y])=>x===n.id&&y===members[1].id);
           const role=reason==='Service deployment'?'Infrastructure':reason==='Databases'&&hit?.[2]==='Example'?'Example':hit?.[2];
           facts.append(el('small',[role,tools.origin(e.source[0])].filter(Boolean).join(' · ')));
-          if(hit)tools.cite(facts,el,n,data,...hit);
+          if(hit){
+            tools.cite(facts,el,n,data,...hit);
+            excerpt(facts,el,n,data,{file:hit[0],line:hit[1]});
+          }
         }
       }
     });

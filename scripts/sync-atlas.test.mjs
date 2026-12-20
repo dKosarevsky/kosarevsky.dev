@@ -715,3 +715,23 @@ test('explicit technology destinations always have finite edge costs',()=>{
     assert(Number.isFinite(e.forward)&&Number.isFinite(e.backward));
   }
 });
+
+test('what if removes every incidence and preserves the original graph',()=>{
+  const roots=['a','b','c'].map(id=>({id,role:'Project'}));
+  const graph={roots,edges:[['a','b','imports'],['b','Concept:X','concept'],['c','Concept:X','concept']],byId:new Map()};
+  for(const [id,expected] of [['b',[1,1]],['Concept:X',[2,1]],[undefined,[3]]])
+    assert.deepEqual(partition(graph,'Ideas',false,false,id).groups.map(g=>g.length),expected);
+});
+
+test('a collection needs independent support and stable membership to become a home',()=>{
+  const sample=()=>({systems:{},collections:['Task'],concepts:{Task:['a','b','c'],Parent:['a','b','c','d']},
+    detail:{parents:{Task:'Parent'}},edges:[]});
+  const k=sample();
+  stabilize(sample(),k);
+  assert.deepEqual(k.homes,[]);
+  k.edges.push(['a','b','uses']);
+  stabilize(null,k);
+  assert.deepEqual(k.homes,[]);
+  stabilize(sample(),k);
+  assert.deepEqual(k.homes,['Task']);
+});

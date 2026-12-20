@@ -168,7 +168,8 @@ export function unexpected(graph,index,origin,ai=false) {
       const proven=path.slice(1).filter((id,i)=>edges.slice(0,graph.count).some(([a,b,k])=>
         !['similar','domain','stack'].includes(k) && (a===path[i]&&b===id || b===path[i]&&a===id))).length;
       const variety=[...first.id+'|'+end.id].reduce((n,c)=>Math.imul(n^c.charCodeAt(0),16777619),i+1)>>>0;
-      const score=proven*2+diversity*2 + variety%11 - Math.abs(path.length-5)
+      const score=proven*3+diversity*2 + variety%11
+        -path.reduce((s,id)=>s+(byId.get(id).traffic||0),0) - Math.abs(path.length-5)
         -path.reduce((v,id)=>v+(choicesGraph.fallback?.has(id)?9:0),0);
       const seen=graph.trail;
       choices.push({path,score:score-(seen?path.slice(1).reduce((s,id)=>s+(seen.has(id)?id===end.id?80:3:0),0):0)});

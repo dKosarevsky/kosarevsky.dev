@@ -104,6 +104,7 @@ def phrases(docs, fields, concepts, similarity, aliases=None):
     """
     # TextRank over a bounded co-occurrence graph. E5 confirms a phrase
     # independently in two documents before a new label can be published.
+    fragments=defaultdict(list)
     candidates = defaultdict(dict)
     graph = nx.Graph()
     for i,(doc,parts) in enumerate(zip(docs,fields)):
@@ -127,6 +128,15 @@ def phrases(docs, fields, concepts, similarity, aliases=None):
                 task=re.sub(r'(?<=[a-z])(?=[A-Z])',' ',symbol).replace('_',' ').strip().lower()
                 if 2<=len(task.split())<=3 and task in prose and not task.startswith(('get ','set ','test ','create ','load ','read ','write ')):
                     extras.insert(0,task)
+                    fragments[i].append(task)
+        # Pair CLI verbs with public descriptions. Match both argparse
+        # subcommands and decorators, with no unverified identifiers published.
+        for body in doc['files'].values():
+            for action in re.findall(r'''\.(?:command|add_parser)\(\s*["']([a-z]+[-_][a-z]+)["']''',body[:16000])[:12]:
+                phrase=re.sub('[-_]',' ',action)
+                if phrase in prose and len(phrase)<=40:
+                    extras.insert(0,phrase)
+                    fragments[i].append(phrase)
         literal='\n'.join([doc['name'],doc.get('description') or '',doc.get('copy') or '',doc['files'].get('README.md','')[:5000],*extras]).lower()
         for rank,part in enumerate([*parts,*[re.sub('[-_]',' ',s.lower()) for s in extras[:16]]]):
             words=part[:500].split()
@@ -177,7 +187,8 @@ def phrases(docs, fields, concepts, similarity, aliases=None):
     terms=sorted(terms,key=lambda t:(-sum(candidates[t].values())*sum(ranks.get(w,0) for w in t.split()),t))[:48]
     anchors=list(concepts)
     selected=sorted({i for t in terms for i in candidates[t]})
-    texts=terms+anchors+[' '.join(fields[i])[:720] for i in selected]
+    # Cluster the public task fragments with their local documentation.
+    texts=terms+anchors+[' '.join([*fragments[i][:6],*fields[i]])[:720] for i in selected]
     matrix=similarity(texts)
     offsets={i:j+len(terms)+len(anchors) for j,i in enumerate(selected)}
     additions={}
@@ -193,6 +204,18 @@ def phrases(docs, fields, concepts, similarity, aliases=None):
             continue
         if re.search(r'\b(?:how|very|still|built|their|usage|running|next|link|live|only|builds|useful|about|here|current|these|other|same|has|have|will|both|new|should|does|also|then|not|any|before|after|now|when|such|cli dependencies|agent anvil|agent architecture)\b',term):
             continue
+        # Action synonyms need the same object and overlapping witnesses.
+        action,_,obj=term.partition(' ')
+        action={'verify':'validate','check':'validate','emit':'export','produce':'generate'}.get(action,action)
+        for label in anchors:
+            verb,_,noun=label.lower().partition(' ')
+            if obj and noun==obj and verb==action and len(members.intersection(concepts[label]))>=2:
+                if aliases is not None and term!=label.lower():
+                    aliases[term]=label
+                break
+        else:
+            verb=None
+        if verb:continue
         alias={'dependencies checking':'Dependency analysis','eval harness':'Agent evaluation'}.get(term)
         stem=lambda s:tuple(w.removesuffix('s') for w in s.lower().split())
         variants=[name for name in anchors if stem(name)==stem(term)]

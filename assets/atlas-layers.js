@@ -169,8 +169,11 @@ export function dna(box,graph,n,el,choose,explain,journey) {
       }
     }
     if(peer) {
+      const homes=p=>graph.systems.filter(h=>h.children.includes(p)).map(h=>h.name);
+      for(const p of [n,peer])output.append(el('p',p.name+' · '+(homes(p).join(', ')||p.kind)+' · '+(p.repo||p.role)));
+
       const pair=graph.edges.find(([a,b])=>a===n.id&&b===peer.id||b===n.id&&a===peer.id);
-      const born=p=>p.name+' · '+(p.dates?.[0]||'Undated');
+      const born=p=>p.name+" · "+p.role+' · '+(p.dates?.[0]||'Undated');
       output.append(el('p',[n,peer].sort((a,b)=>(a.dates?.[0]||'z').localeCompare(b.dates?.[0]||'z')).map(born).join(' / ')));
       if(pair){
         const direct=el('button',n.name+' · '+explain(pair,n.id)+' · '+peer.name+' ↗');
@@ -284,6 +287,10 @@ export function compare(list,graph,month,months,slice,el) {
       el('p','Reconstructed groups · +'+(homes.join(', ')||'0')+' / −'+(lost.join(', ')||'0')),
       el('p','Reconstructed ideas · '+(fresh.join(', ')||'none')),
       el('p',graph.since?'Observed links since '+graph.since+' · '+recorded.filter(r=>r[3]).length+' added, '+recorded.filter(r=>!r[3]).length+' removed':'No link observation history.'));
+    for(const [from,to,label] of [[x,y,'Split'],[y,x,'Merged']])for(const h of from.sky){
+      const near=to.sky.filter(t=>t.children.some(p=>h.children.some(v=>v.id===p.id)));
+      if(near.length>1)out.append(el('p',label+' · '+h.name+' ↔ '+near.map(t=>t.name).join(', ')));
+    }
     const bars=el('div','','atlas-age');
     out.prepend(bars);
     const items=[['Projects',g=>g.roots.filter(p=>p.role)],['Technologies',g=>g.tech],['Ideas',g=>g.concepts],['Galaxies',g=>g.sky]];
@@ -315,13 +322,13 @@ export function compare(list,graph,month,months,slice,el) {
   list.append(wrap);
 }
 
-export function legend(graph,el,list,sky,choose) {
+export function legend(graph,el,list,sky,choose,explore) {
   if(graph.dual){
     const lab=el('button','Reality layers · Split the network','atlas-fly');
     lab.onclick=async()=>{
       try{
         const {realities}=await import('./realities.js');
-        if(lab.isConnected)realities(graph,el,list,sky,choose);
+        explore(async tools=>{const pack=await tools.sources(graph.digest).catch(()=>null);if(lab.isConnected)realities(graph,el,list,sky,choose,pack?.detail.parents);});
       }catch{lab.textContent='Unable to split. Retry';}
     };
     list.append(lab);
@@ -399,7 +406,7 @@ export function forks(select,paths,graph,go) {
 
 // Local drill-down. File satellites are views of citations. They never enter
 // graph.edges, which keeps pathfinding, sharing and galaxy counts unchanged.
-async function excerpt(code,el,n,pack,{file,line}){
+export async function excerpt(code,el,n,pack,{file,line}){
   const sha=pack.revisions[n.id];
   if(!line || !/^[a-f0-9]{40}$/.test(sha))return;
   const btn=el('button','Read line '+line,'atlas-more');
