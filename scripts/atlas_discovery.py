@@ -3,6 +3,7 @@ from collections import defaultdict, Counter
 import json
 import re
 import networkx as nx
+from atlas_semantics import affirmative
 from atlas_signals import BOOK, GAME
 
 TECH = {
@@ -116,6 +117,16 @@ def phrases(docs, fields, concepts, similarity, aliases=None):
                 extras.extend(re.findall(r'^#{1,3} ([a-zA-Z -]{7,64})$',body[:6000],re.M)[:5])
             elif re.search(r'\.(py|ts|js|rs|tsx|mjs)$',path):
                 extras.append(path.rsplit('/',1)[-1].split('.')[0])
+        # A repeated, meaningful named task can originate in a function or
+        # class. Keep only ordinary phrases also present in the public prose.
+        prose=' '.join(affirmative(doc['files'].get('README.md','')[:5000])).lower()
+        for path,body in sorted(doc['files'].items()):
+            if not path.endswith(('.py','.ts','.js','.rs','.tsx','.mjs')) or re.search(r'(^|/)(scripts|tests?|fixtures|vendor|examples?)/',path):
+                continue
+            for symbol in re.findall(r'^\s*(?:export |pub |async )*(?:class|def|function|fn)\s+([A-Za-z_]{6,54})',body[:12000],re.M)[:24]:
+                task=re.sub(r'(?<=[a-z])(?=[A-Z])',' ',symbol).replace('_',' ').strip().lower()
+                if 2<=len(task.split())<=3 and task in prose and not task.startswith(('get ','set ','test ','create ','load ','read ','write ')):
+                    extras.insert(0,task)
         literal='\n'.join([doc['name'],doc.get('description') or '',doc.get('copy') or '',doc['files'].get('README.md','')[:5000],*extras]).lower()
         for rank,part in enumerate([*parts,*[re.sub('[-_]',' ',s.lower()) for s in extras[:16]]]):
             words=part[:500].split()
@@ -308,6 +319,8 @@ def families(concepts, systems, edges):
         if len(members)<3 or nx.density(graph.subgraph(members))<.6:
             continue
         labels=[label for label,ids in concepts.items() if members<=set(ids)]
+        # Generic delivery mechanisms should not become new homes.
+        labels=[s for s in labels if s not in {'Web applications','Databases','Web APIs','Service deployment'}]
         if labels:
             label=min(labels,key=lambda s:(len(concepts[s]),s))
             systems.setdefault(label+' collection',sorted(members))

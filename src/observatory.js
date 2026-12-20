@@ -1,6 +1,6 @@
 // An explicit Lens visit is the only entry point. Render on the map's existing
 // clock so visibility, pause, keyboard focus and reduced motion stay in sync.
-export function lens(graph,list,el,sky,journey,tools,explain){
+export function lens(graph,list,el,sky,journey,tools,explain,parallel){
   const {byId,month}=graph;
   const rows=[];
   const menu=el('select'),summary=el('p','','atlas-note'),facts=el('div','','atlas-why');
@@ -24,11 +24,20 @@ export function lens(graph,list,el,sky,journey,tools,explain){
     return;
   }
   list.append(el('small',rows.length+' routes · '+(graph.all?'All links':graph.intent),'atlas-label'),menu,summary,fly,facts);
+  const compareBox=el('div'),compareButton=el('button','Compare routes · same destination','atlas-more');
+  fly.after(compareButton,compareBox);
+  compareButton.onclick=async()=>{
+    try{
+      const {compare}=await import('./realities.js');
+      if(compareBox.isConnected)compare(compareBox,graph,current.r.path,tools,explain,el,journey,parallel);
+    }catch{compareButton.textContent='Unable to compare. Retry';}
+  };
   let current,focus;
   const pack=tools.sources(graph.digest).catch(()=>null);
   function inspect(item){
     if(!item||item===current)return;
     current=item;
+    compareBox.replaceChildren();
     menu.selectedIndex=rows.indexOf(item);
     const {a,b,r,change}=item;
     const members=r.path.map(id=>byId.get(id)),first=members[0],last=members.at(-1);
@@ -70,8 +79,8 @@ export function lens(graph,list,el,sky,journey,tools,explain){
     const compare=el('details','','atlas-why');
     compare.append(el('summary','Compare inputs and outputs · '+cases.length),
       el('p','Matching format or HTTP method and path. Check the schema and endpoint before assuming compatibility.'));
-    for(const [a,b,label,f,i,g,j] of cases){
-      compare.append(el('p',label+' → '+label.replace('Write ','Read ').replace('Call ','Serve ')));
+    for(const [a,b,label,f,i,g,j,level] of cases){
+      compare.append(el('p',(level||'Format only')+' · '+label+' → '+label.replace('Write ','Read ').replace('Call ','Serve ')));
       tools.cite(compare,el,byId.get(a),data,f,i);
       tools.cite(compare,el,byId.get(b),data,g,j);
     }

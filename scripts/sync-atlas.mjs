@@ -347,6 +347,8 @@ async function main() {
   const reviewed=documents.filter(d=>d.label!=null && data.knowledge.predictions[d.repo]);
   console.log('First predictions now reviewed',reviewed.length,'correct',reviewed.filter(d=>data.knowledge.predictions[d.repo][2]===d.label).length);
   const audit=feedback(data.knowledge,baseline,new Date().toISOString().slice(0,7))+' · '+assess(data.knowledge,baseline)+' · '+routeAudit(data);
+  const review=audit.match(/Regression review ([^·]+)/)?.[1].trim();
+  if(review && review!=='clear')console.warn('::warning::Atlas regression review '+review);
   console.log(audit);
   const source = serialize({...data,knowledge:compact(data.knowledge)});
   if (process.argv.includes('--dry-run')) return;

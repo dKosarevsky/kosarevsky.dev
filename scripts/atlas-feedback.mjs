@@ -4,16 +4,19 @@ import {readFileSync} from 'node:fs';
 import {network} from './atlas-web.mjs';
 const review=JSON.parse(readFileSync(new URL('./atlas-reviewed.json',import.meta.url),'utf8'));
 const key=(a,b)=>[a,b].sort().join('|');
-const labels=new Map(review.map(([a,b,v,path,type])=>[key(a,b),{v,path,type}]));
+const labels=new Map();
+const signatures=new Map();
+function signature(a,b,path,type) {
+  return JSON.stringify([key(a,b),type,path[0]<path.at(-1)?path:[...path].reverse()]);
+}
+for(const [a,b,v,path,type] of review) {
+  if(!labels.has(key(a,b)))labels.set(key(a,b),v);
+  const id=signature(a,b,path,type);
+  if(signatures.has(id))throw Error('Duplicate review '+id);
+  signatures.set(id,v);
+}
 export function judgment(a,b,reason) {
-  const prior=labels.get(key(a,b));
-  if(!prior)return;
-  if(reason){
-    const p=reason.path;
-    if(prior.type!==(reason.type||'concept') ||
-      ![p,[...p].reverse()].some(ids=>JSON.stringify(ids)===JSON.stringify(prior.path)))return;
-  }
-  return prior.v;
+  return reason?signatures.get(signature(a,b,reason.path,reason.type||'concept')):labels.get(key(a,b));
 }
 
 const concrete=t=>!['similar','stack','domain','archived'].includes(t);
@@ -25,7 +28,7 @@ export function feedback(k,old,month){
   const pending=new Map(),signals=edges.filter(e=>!concrete(e[2])).map(([a,b])=>[a,b]);
   for(const [a,b] of k.detail?.flows||[])signals.push([a,b]);
   for(const [a,b,date,confirmed] of old?.follow||[]){
-    if(!live(a)||!live(b)||!/^\d{4}-\d\d$/.test(date)||date>month)continue;
+    if(!live(a)||!live(b)||(!proven.has(key(a,b))&&!signals.some(([x,y])=>key(x,y)===key(a,b)))||!/^\d{4}-\d\d$/.test(date)||date>month)continue;
     pending.set(key(a,b),[a,b,date,proven.has(key(a,b))?/^\d{4}-\d\d$/.test(confirmed)&&confirmed<=month?confirmed:month:null]);
   }
   for(const [a,b] of signals){

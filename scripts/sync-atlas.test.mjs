@@ -680,3 +680,38 @@ test('coordinates in the deployed index round-trip without changing galaxy membe
   for(const id of Object.keys(knowledge.topics))assert.deepEqual(point(packed,id)??null,point(knowledge,id)??null);
   assert.deepEqual(web(packed),web(knowledge));
 });
+
+import {partition} from '../src/realities.js';
+import {reach} from './atlas-quality.mjs';
+
+test('reality layers use active projects and never invent a shortcut via a removed hub',()=>{
+  const roots=['a','b','c','d','empty'].map(id=>({id,role:'Project',stub:id==='empty'}));
+  const edges=[['a','b','imports'],['b','Concept:Databases','concept'],['c','Concept:Databases','concept'],
+    ['a','Technology:Python','tech'],['d','Technology:Python','tech'],['c','d','similar'],
+    Object.assign(['a','Concept:Theme','concept'],{source:['u']}),['d','Concept:Theme','concept']];
+  const g={roots,edges,byId:new Map()};
+  const sizes=(...args)=>partition(g,...args).groups.map(row=>row.length);
+  assert.deepEqual(sizes('Ideas'),[4]);
+  assert.deepEqual(sizes('Stack'),[2,1,1]);
+  assert.deepEqual(sizes('Ideas',true),[2,2]);
+  assert.deepEqual(sizes('Ideas',true,true),[2,1,1]);
+  assert.deepEqual(sizes('Evidence'),[2,1,1]);
+  assert.deepEqual(reach(g),[4,12]);
+});
+
+test('schema samples are bounded and withdrawn contract suggestions expire',()=>{
+  const files=sourceFiles(['../x.schema.json','tests/x.schema.json','a.schema.json','b.schema.json','c.schema.json']);
+  assert.deepEqual(files.filter(p=>p.endsWith('.schema.json')),['a.schema.json','b.schema.json']);
+  const k={topics:{a:2,b:1},systems:{},tech:{},concepts:{},edges:[]};
+  feedback(k,{follow:[['a','b','2026-01',null]]},'2026-04');
+  assert.deepEqual(k.follow,[]);
+});
+
+test('explicit technology destinations always have finite edge costs',()=>{
+  const edges=[Object.assign(['a','Technology:X','tech',60],{frequency:1})];
+  const byId=new Map([['a',{}],['Technology:X',{name:'X',hub:true}]]);
+  for(const intent of ['Meaning','Discovery']){
+    const [e]=ranked({intent,byId,edges,ends:['a','Technology:X']});
+    assert(Number.isFinite(e.forward)&&Number.isFinite(e.backward));
+  }
+});

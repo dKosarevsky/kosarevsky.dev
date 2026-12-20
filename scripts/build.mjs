@@ -5,6 +5,7 @@ import { fileURLToPath } from "node:url";
 import path from "node:path";
 import { build, transform } from "esbuild";
 import {minify} from "terser";
+import {vocabulary} from '../assets/atlas-data.js';
 import { delivery } from './atlas-delivery.mjs';
 import { destinations } from '../assets/multiverse.js';
 
@@ -90,17 +91,18 @@ await build({
   logLevel: "info",
 });
 // The inspection lens is fetched only when explicitly selected.
-await build({entryPoints:['src/observatory.js'],outdir:path.join(output,'assets'),bundle:true,format:'esm',target:'es2022',minify:true});
+await build({entryPoints:['src/observatory.js','src/realities.js'],external:['./realities.js'],outdir:path.join(output,'assets'),bundle:true,format:'esm',target:'es2022',minify:true});
 // The scheduled check compares the same compact index returned by delivery().
 await build({
   entryPoints:['atlas.js','atlas-panel.js','atlas-explore.js','atlas-layers.js'].map(file=>path.join(root,'assets',file)),
   outdir:path.join(output,'assets'),
-  external:['./observatory.js','./atlas-index.js','./atlas-panel.js','./atlas-explore.js','./atlas-layers.js'],
+  define:{__ATLAS_RELATIONS__:JSON.stringify(vocabulary(JSON.parse(/^export const knowledge = (.*);$/m.exec(index)[1])))},
+  external:['./realities.js','./observatory.js','./atlas-index.js','./atlas-panel.js','./atlas-explore.js','./atlas-layers.js'],
   bundle:true, format:'esm', target:'es2022', minify:true,
 });
 // Compress each independently cached entry. Public property names and
 // cross-module exports stay unchanged.
-for(const entry of ['atlas','atlas-panel','atlas-explore','atlas-layers']){
+for(const entry of ['atlas','atlas-panel','atlas-explore','atlas-layers','observatory','realities']){
   const dest=path.join(output,'assets',entry+'.js');
   const {code}=await minify(await readFile(dest,'utf8'),{module:true,ecma:2022,compress:{passes:3}});
   await writeFile(dest,code);
@@ -109,7 +111,7 @@ const sheet=path.join(output,'assets/style.css');
 await writeFile(sheet,(await transform(await readFile(sheet,'utf8'),{loader:'css',minify:true})).code);
 // One content revision keeps HTML and the complete lazy module graph in sync.
 const hash = createHash("sha256");
-for (const name of ["app.js", "projects.js", "atlas.js", "atlas-index.js", "atlas-panel.js", "atlas-explore.js", "atlas-layers.js", "observatory.js", "multiverse.js", "multiverse-scene.js", "style.css", "hero/multiverse-poster.webp"]) {
+for (const name of ["app.js", "projects.js", "atlas.js", "atlas-index.js", "atlas-panel.js", "atlas-explore.js", "atlas-layers.js", "observatory.js", "realities.js", "multiverse.js", "multiverse-scene.js", "style.css", "hero/multiverse-poster.webp"]) {
   hash.update(name + "\0").update(await readFile(path.join(output, "assets", name)));
 }
 const revision = hash.digest("hex").slice(0, 12);
@@ -118,6 +120,8 @@ const versionedReferences = {
   "assets/app.js": ["./projects.js", "./multiverse.js", "./atlas.js"],
   "assets/atlas.js": ["./atlas-index.js", "./atlas-panel.js"],
   "assets/atlas-panel.js": ["./atlas-explore.js","./atlas-layers.js","./observatory.js"],
+  "assets/observatory.js": ["./realities.js"],
+  "assets/atlas-layers.js": ["./realities.js"],
   "assets/atlas-explore.js": ["./evidence.bin"],
   "assets/multiverse.js": ["./multiverse-scene.js"],
 };

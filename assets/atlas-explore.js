@@ -12,7 +12,7 @@ export function cost([a,b,kind,weight]) {
 export function ranked(graph,edges=graph.edges,local=false) {
   const mode=graph.intent||'Meaning';
   const out=[],degree=new Map();
-  if(mode==='Discovery') for(const [a,b,t] of edges) if(t!=='tech')
+  if(mode==='Discovery'||mode==='Meaning'||!graph.intent) for(const [a,b,t] of edges) if(t!=='tech')
     for(const id of [a,b])degree.set(id,(degree.get(id)||0)+1);
   if(mode==='Evolution')out.clock=graph.byId;
   if(!local && ['Meaning','Discovery'].includes(mode))out.fallback=new Set();
@@ -37,8 +37,15 @@ export function ranked(graph,edges=graph.edges,local=false) {
     } else if(concept) {
       value+=(technical?180:0)+(broad?55:0)+(edge.source?.[0]==='a'?40:0);
     }
+    // Charge for changing subjects and entering busy project hubs. A
+    // concrete citation bridges fields without a subject-switch penalty.
+    if(mode==='Meaning'&&!tech){
+      value+=11*Math.max(0,degree.get(a)-5);
+      if(!concept)value+=11*Math.max(0,degree.get(b)-5);
+      else if(broad)value+=25;
+    }
     if(mode==='Discovery'){
-      value+=Math.max(0,degree.get(a)-4)**2*5+Math.max(0,degree.get(b)-4)**2*5;
+      value+=Math.max(0,(degree.get(a)||0)-4)**2*5+Math.max(0,(degree.get(b)||0)-4)**2*5;
       if(x.group!==y.group && !technical)value*=.4;
       if(!local)value+=85*((x.traffic||0)+(y.traffic||0));
     }
@@ -161,7 +168,8 @@ export function unexpected(graph,index,origin,ai=false) {
       const proven=path.slice(1).filter((id,i)=>edges.slice(0,graph.count).some(([a,b,k])=>
         !['similar','domain','stack'].includes(k) && (a===path[i]&&b===id || b===path[i]&&a===id))).length;
       const variety=[...first.id+'|'+end.id].reduce((n,c)=>Math.imul(n^c.charCodeAt(0),16777619),i+1)>>>0;
-      const score=proven*2+diversity*2 + variety%11 - Math.abs(path.length-5);
+      const score=proven*2+diversity*2 + variety%11 - Math.abs(path.length-5)
+        -path.reduce((v,id)=>v+(choicesGraph.fallback?.has(id)?9:0),0);
       const seen=graph.trail;
       choices.push({path,score:score-(seen?path.slice(1).reduce((s,id)=>s+(seen.has(id)?id===end.id?80:3:0),0):0)});
     }
@@ -248,11 +256,11 @@ export async function why(panel,edge,byId,el,explain) {
 
 // Editorial questions set the endpoints. Compute every hop from the visible slice.
 const guides={
-  theory:['agent-arch','agent-anvil-action','Follow an idea from a book into automated checks.'],
-  voice:['animo','aximo-voice','From a speech synthesis design to a working voice interface.'],
-  horizon:['blackhole','astro-courier','See how orbital physics turns into a game.'],
-  art:['agent-patterns-site','agent-alibi','Trace agent design through evaluation and into play.'],
-  school:['iu7','albumentations-team/AlbumentationsX','Follow vision coursework into an open source library.'],
+  theory:['agent-arch','agent-anvil-action','From book to CI.'],
+  voice:['animo','aximo-voice','From speech design to voice UI.'],
+  horizon:['blackhole','astro-courier','From orbits to gameplay.'],
+  art:['agent-patterns-site','agent-alibi','Design, evaluation and play.'],
+  school:['iu7','albumentations-team/AlbumentationsX','From coursework to open source.'],
 };
 export function expedition(graph,kind) {
   const personal={
@@ -324,7 +332,7 @@ export function ask(graph,q) {
       if(!walk.length){
         for(const n of [a.n,b.n])for(const [x,y] of paths)
           if(x===n.id||y===n.id)items.push(graph.byId.get(x===n.id?y:x));
-        return {items,walk,note:graph.intent==='Evidence'?'No documented path. Direct neighbours shown where available. Try Meaning.':'No path here. Try Meaning at Present.'};
+        return {items,walk,note:graph.intent==='Evidence'?'No documented path. Try Meaning.':'No path here. Try Meaning at Present.'};
       }
       return {walk,items,note:'Open a step to inspect the connection.'};
     }
@@ -348,7 +356,7 @@ export function ask(graph,q) {
   }
   if (/music/.test(q) && /speech|voice/.test(q)) {
     walk=route(paths,'Concept:Music','Concept:Speech recognition');
-    note='Audio connects music practice and speech AI. This is a thematic route.';
+    note='Music and speech have a thematic link through audio.';
   }
   if (terms.includes('book') && terms.some(t=>['software','code','implementation'].includes(t))) {
     const books=graph.roots.filter(n=>n.role==='Book');

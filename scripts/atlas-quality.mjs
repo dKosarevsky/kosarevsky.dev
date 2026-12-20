@@ -1,4 +1,5 @@
 import {judgment} from './atlas-feedback.mjs';
+import {partition} from '../src/realities.js';
 import {network} from './atlas-web.mjs';
 
 const key=(a,b)=>[a,b].sort().join('|');
@@ -43,12 +44,27 @@ export function drift(k,previous){
   return lost;
 }
 
+export function reach(graph){
+  const {groups}=partition(graph,'Ideas',true);
+  const n=groups.reduce((s,row)=>s+row.length,0);
+  return [groups.reduce((s,r)=>s+r.length*(r.length-1),0),n*(n-1)];
+}
+
 export function assess(k,previous) {
   const lost=drift(k,previous);
-  const {sky,bridges,roots,edges,count,concepts}=network(k);
+  const graph=network(k),{sky,bridges,roots,edges,count,concepts}=graph;
   const tagged=new Set(concepts.flatMap(h=>h.children.map(n=>n.id)));
   const scores=rankings(sky);
-  const before=previous?.topics && previous?.tech && previous?.edges?rankings(network(previous).sky):[];
+  const prior=previous?.topics && previous?.tech && previous?.edges?network(previous):null;
+  const before=prior?rankings(prior.sky):[];
+  const now=reach(graph),then=prior?reach(prior):[0,0];
+  const warnings=[];
+  if(now[0]*then[1]<then[0]*now[1])warnings.push('reach without infrastructure');
+  for(const [i,s] of before.entries()){
+    const t=scores[i];
+    if(t.slots===s.slots && t.hits<s.hits)warnings.push('P@'+s.n);
+    if(t.judged*s.total<s.judged*t.total)warnings.push('review coverage @'+s.n);
+  }
   const isReviewed=(a,b)=>judgment(a.name,b.name,a.portals.find(([t])=>t===b)[1][0])!=null;
   const unseen=bridges.filter(([a,b])=>!isReviewed(a,b));
   const weak=roots.filter(n=>!n.stub && !edges.some(([a,b,t])=>t!=='tech' && t!=='concept' && (a===n.id||b===n.id)) &&
@@ -61,7 +77,12 @@ export function assess(k,previous) {
   const negatives=['AnimaDao|anima-dao','agent-alibi|streamsplit','agent-anvil|animo','aximo|blackhole','agent-arch|music-fest'];
   const pairs=new Set(edges.slice(0,count).map(([a,b])=>key(a,b)));
   const reviewed=bridges.filter(([a,b])=>isReviewed(a,b)).length;
-  return ['Reviewed destinations '+reviewed+'/'+bridges.length,...scores.map(s=>'P@'+s.n+' '+s.hits+'/'+s.slots),
+  const ratings=bridges.flatMap(([a,b])=>a.portals.find(([h])=>h===b)[1].map(c=>judgment(a.name,b.name,c)));
+  if(negatives.some(p=>pairs.has(p)))warnings.push('negative fixtures');
+  return ['Reach without infrastructure '+now.join('/')+' previously '+then.join('/'),
+    'Regression review '+(warnings.join(', ')||'clear'),
+    'Reviewed reasons '+ratings.filter(y=>y!=null).length+'/'+ratings.length+' · topical '+ratings.filter(Boolean).length,
+    'Reviewed destinations '+reviewed+'/'+bridges.length,...scores.map(s=>'P@'+s.n+' '+s.hits+'/'+s.slots),
     'Prior snapshot (current rules) '+before.map(s=>s.hits+'/'+s.slots).join(', '),
     'Judged slots @3/@5 '+scores.map(s=>s.judged+'/'+s.total).join(', '),
     'Unreviewed '+(unseen.map(([a,b])=>safe(a.name)+' ↔ '+safe(b.name)).join(', ')||'none'),
