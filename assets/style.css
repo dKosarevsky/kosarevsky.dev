@@ -642,7 +642,7 @@ body:has(.atlas-wide) { overflow: hidden; }
 .atlas-layers button[aria-pressed=true],.atlas-layers button:hover,.dna button:hover {background:#baf0ff19;color:#9fe5ff;border-color:#6099ad}
 .atlas-dna {margin:12px 0}
 .atlas-dna summary {color:var(--lime);list-style:none;text-align:center}
-.atlas-dna select,.atlas-compare select {width:100%;padding:9px 4px;border-radius:6px;margin:8px 0;background:#111e26;border:1px solid #486170;color:#e8faff;font:12px var(--mono)}
+.atlas-list select,.atlas-compare select {width:100%;padding:9px 4px;border-radius:6px;margin:8px 0;background:#111e26;border:1px solid #486170;color:#e8faff;font:12px var(--mono)}
 .atlas-compare select {width:49%}
 .dna button {padding:4px 6px;margin:2px 2px 0 0;max-width:100%;overflow-wrap:anywhere}
 .dna p {font:12px/1.45 var(--mono);margin:10px 0 4px}

@@ -1,10 +1,11 @@
 // A projection of the visible month. Hubs join stars without materializing
 // a clique. Keep the same incidences for rendering, selection and the audit.
-export function partition(graph,mode,hide=false,strict=false) {
-  const nodes=graph.roots.filter(n=>n.role&&!n.stub),sets=new Map(nodes.map(n=>[n.id,new Set([n.id])]));
+export function partition(graph,mode,hide=false,strict=false,omit) {
+  const nodes=graph.roots.filter(n=>n.role&&!n.stub&&n.id!==omit),sets=new Map(nodes.map(n=>[n.id,new Set([n.id])]));
   const links=[];
   for(const edge of graph.edges){
     const [a,b,type]=edge;
+    if(a===omit||b===omit)continue;
     if(mode!=='Stack'&&edge.source?.[0]==='u')continue;
     const hub=type==='tech'||type==='concept';
     if(mode==='Evidence'&&hub || mode==='Stack'&&type!=='tech' || mode==='Ideas'&&type==='tech')continue;
@@ -23,9 +24,9 @@ export function partition(graph,mode,hide=false,strict=false) {
   return {groups,links};
 }
 
-export function realities(graph,el,list,sky,choose){
+export function realities(graph,el,list,sky,choose,parents){
   const title=el('p','','atlas-note'),buttons=el('div','','dna'),results=el('div');
-  let [mode,hide,strict,last]=graph.reality||['Ideas',false,false,new Map()];
+  let [mode,hide,strict,last,omit]=graph.reality||['Ideas',false,false,new Map()];
   const opts=['Ideas','Stack','Evidence','Hide infrastructure','Hide inferred & curated'];
   const controls=opts.map((label,i)=>{
     const b=el('button',label);
@@ -38,18 +39,37 @@ export function realities(graph,el,list,sky,choose){
     buttons.append(b);
     return b;
   });
-  list.replaceChildren(el('small','Reality layers · Parallel','atlas-label'),buttons,title,results);
+  const pick=el('select'),label='What if? Remove one node';
+  pick.setAttribute('aria-label',label);
+  const load=()=>{
+    pick.replaceChildren(new Option(label+' · Reset',''));
+    for(const n of [...graph.roots.filter(n=>n.role&&!n.stub),...mode==='Ideas'?graph.concepts:mode==='Stack'?graph.tech:[]])
+      pick.add(new Option(n.name+' · '+(n.role||n.kind),n.id));
+    pick.value=omit||'';
+    if(pick.selectedIndex<0)pick.selectedIndex=0;
+    omit=pick.value;
+  };
+  pick.onchange=()=>{omit=pick.value;update();};
+  list.replaceChildren(el('small','Reality layers · Parallel','atlas-label'),buttons,pick,title,results);
   list.scrollTop=0;
   function update(){
-    const {groups,links}=partition(graph,mode,hide,strict);
+    load();
+    const {groups,links}=partition(graph,mode,hide,strict,omit);
+    const reach=rows=>rows.reduce((s,r)=>s+r.length*(r.length-1),0);
+    const base=omit&&partition(graph,mode,hide,strict).groups;
+    const lost=base&&reach(base.map(r=>r.filter(n=>n.id!==omit)))-reach(groups);
     controls.forEach((b,i)=>{
       b.setAttribute('aria-pressed',i===3?hide:i===4?strict:mode===opts[i]);
       b.disabled=i===3?mode==='Evidence':i===4&&mode!=='Ideas';
     });
-    title.textContent=groups.length+(groups.length===1?' group':' groups')+' · '+links.length+' links · '+(groups[0]?.length||0)+' in largest group. '+
+    title.textContent=(omit?lost+' ordered pairs disconnected · ':'')+groups.length+(groups.length===1?' group':' groups')+' · '+links.length+' links · '+(groups[0]?.length||0)+' in largest group. '+
       (mode==='Evidence'?'Cited relationships, including coursework.':mode==='Stack'?'Shared technologies.':'Direct links and shared ideas.')+
       ' Rings show degree. Select a star to inspect it.';
     results.replaceChildren();
+    if(omit){
+      const cut=base.flatMap(row=>row.filter(n=>n.id!==omit&&!groups[0]?.includes(n)&&row.some(p=>groups[0]?.includes(p))));
+      if(cut.length)results.append(el('p','Separated · '+cut.map(n=>n.name).join(', '),'atlas-note'));
+    }
     const stars=[],points=new Map(),arcs=[],adj=new Map();
     for(const [i,row] of groups.entries()){
       const box=el('details','','atlas-why');
@@ -89,13 +109,14 @@ export function realities(graph,el,list,sky,choose){
       for(const p of parents)p.children.push(graph.byId.get(id));
       arcs.push(parents);
     }
-    if(mode==='Ideas'){
+    if(mode==='Ideas'&&parents){
       const hidden=el('details','','atlas-why'),pairs=[];
       for(const [i,p] of stars.entries())for(const q of stars.slice(i+1)){
         const a=graph.byId.get(p.id),b=graph.byId.get(q.id);
         if(a.group===b.group||p.children.includes(q))continue;
         const common=p.children.filter(h=>q.children.includes(h)&&h.kind==='Concept'&&h.children.length<8);
-        if(common.length>1)pairs.push([p,q,common]);
+        const independent=common.filter(h=>!common.some(c=>parents[c.name]===h.name));
+        if(independent.length>1)pairs.push([p,q,independent]);
       }
       if(pairs.length){
         hidden.append(el('summary','Hidden connections · '+pairs.length),
@@ -109,7 +130,7 @@ export function realities(graph,el,list,sky,choose){
       }
     }
     last=points;
-    graph.reality=[mode,hide,strict,last];
+    graph.reality=[mode,hide,strict,last,omit];
     let start;
     sky.show({...graph,sky:stars,hint:mode+' · '+stars.length+' projects · Select a star',dual(c,w,h,t,hot,hits,light){
       start??=t;

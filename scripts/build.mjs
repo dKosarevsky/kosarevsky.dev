@@ -67,14 +67,21 @@ await build({
       const dictionary=[...counts].filter(([s,n])=>(s.length-3)*(n-1)>8)
         .sort((a,b)=>b[1]-a[1]).map(([s])=>s);
       const ids=new Map(dictionary.map((s,i)=>[s,i]));
+      // Encode long, repeated GLSL identifiers as well as whole lines.
+      const words=new Map();
+      for(const lines of chunks.values())for(const line of lines)if(!ids.has(line))
+        for(const word of line.match(/[A-Za-z_]\w{6,}/g)||[])words.set(word,(words.get(word)||0)+1);
+      for(const [word,n] of words)if(!ids.has(word)&&(word.length-4)*(n-1)>12){
+        ids.set(word,dictionary.length);dictionary.push(word);
+      }
       const body=text.replace(shader,(row,prefix,literal)=>{
         if(!chunks.has(prefix)) return row;
-        const packed=chunks.get(prefix).map(line=>ids.has(line)?'@'+ids.get(line).toString(36):line).join('\n');
-        if(packed.replace(/^@([0-9a-z]+)$/gm,(_,i)=>dictionary[parseInt(i,36)])!==JSON.parse(literal))
+        const packed=chunks.get(prefix).map(line=>ids.has(line)?'@'+ids.get(line).toString(36)+'@':line.replace(/[A-Za-z_]\w{6,}/g,w=>ids.has(w)?'@'+ids.get(w).toString(36)+'@':w)).join('\n');
+        if(packed.replace(/@([0-9a-z]+)@/g,(_,i)=>dictionary[parseInt(i,36)])!==JSON.parse(literal))
           throw Error('Shader dictionary failed round trip');
         return prefix+'expandShader('+JSON.stringify(packed)+');';
       });
-      const preamble='const shaderLines='+JSON.stringify(dictionary)+';function expandShader(s){return s.replace(/^@([0-9a-z]+)$/gm,(_,i)=>shaderLines[parseInt(i,36)])}';
+      const preamble='const shaderLines='+JSON.stringify(dictionary)+';function expandShader(s){return s.replace(/@([0-9a-z]+)@/g,(_,i)=>shaderLines[parseInt(i,36)])}';
       return {contents:preamble+'\n'+body,loader:'js'};
     });
   }}],

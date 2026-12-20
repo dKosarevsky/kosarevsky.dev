@@ -257,7 +257,7 @@ export function snapshot(all, month, knowledge = index.knowledge) {
           if (!tech) {
             edge.facet=hub.facet;
             edge.cut=!month && knowledge.cuts?.includes(name);
-            edge[3]=Math.max(15,76-children.length*4-(edge.source[0]==='a'?12:0)
+            edge[3]=Math.max(15,76-children.length*4-(edge.source[0]==='a'?12:edge.source[0]==='u'?30:0)
               -(['Databases','Language models','Developer productivity','Web applications','Web APIs'].includes(name)?16:0));
           }
           edges.push(edge);
@@ -270,7 +270,7 @@ export function snapshot(all, month, knowledge = index.knowledge) {
   const concepts = hubs(knowledge.concepts,'Concept');
   const systems = hubs(knowledge.systems,'Ecosystem');
   const collections=concepts.filter(c=>knowledge.collections?.includes(c.name))
-    .map(c=>({...c,type:'Collection',kind:'Ecosystem',id:'Ecosystem:'+c.name+' collection'}));
+    .map(c=>({...c,eligible:knowledge.homes?.includes(c.name),type:'Collection',kind:'Ecosystem',id:'Ecosystem:'+c.name+' collection'}));
   const tech=hubs(Object.fromEntries(Object.entries(knowledge.tech||{}).map(([label,rows])=>
     [label,rows.map(r=>r[0])])),'Technology');
   for (const h of systems) {

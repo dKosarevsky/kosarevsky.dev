@@ -38,6 +38,7 @@ export function galaxies(graph,month) {
   }
   for (const h of [...graph.systems.filter(h=>!h.name.endsWith(' collection')),
                    ...graph.collections,...graph.systems.filter(h=>h.name.endsWith(' collection'))]) {
+    if(h.eligible===false)continue;
     if (h.type!=='Collection' || h.children.filter(n=>!assigned.has(n.id)).length>=2) add(h);
   }
   for (const [name,sets] of [['Independent AI',[0]],['Learning',[3]],['Studio',[1,2,4]],['Data & systems',[6]],['Engineering',[5,7]]]) {

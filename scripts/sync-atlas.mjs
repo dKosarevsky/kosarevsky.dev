@@ -359,6 +359,13 @@ async function main() {
       const labels=['Projects','Automatic pairs','Concepts','Ecosystems','Technology memberships'];
       const summary=changes(baseline,data.knowledge).map(([n,plus,minus],i)=>
         '| '+labels[i]+' | '+n+' | +'+plus+' | −'+minus+' |');
+      // Keep the concept-level history in the run summaries, off the public index.
+      for(const key of ['concepts','collections','homes']){
+        const names=k=>key==='concepts'?Object.keys(k?.concepts||{}):k?.[key]||[];
+        const before=names(baseline), now=names(data.knowledge);
+        const diff=(a,b)=>a.filter(n=>!b.includes(n)).map(n=>n.replace(/[^\w &-]/g,'')).join(', ')||'none';
+        summary.push('',key+' added · '+diff(now,before)+' / removed · '+diff(before,now));
+      }
       if (process.env.GITHUB_STEP_SUMMARY) await appendFile(process.env.GITHUB_STEP_SUMMARY,
         ['## Atlas changes',audit,'','Leave-one-out agreement '+right+'/'+total+' · concept support beyond ID lists '+independent+'/'+count,'','| Index | Current | Added | Removed |','|---|---:|---:|---:|',...summary,''].join('\n'));
     } catch {

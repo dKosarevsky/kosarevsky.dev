@@ -213,9 +213,19 @@ def enrich(docs, concepts, origins, tech, witnesses=None, readmes=None):
             for line,s in enumerate(list(affirmative(doc['files'].get('README.md','')))[:250],1):
                 if not re.search(r'\b(?:planned|roadmap|todo|not yet|unsupported)\b',s,re.I):
                     scan(s[:500],'README.md',line,'Mention')
+        # Keep the action attached to its own witness, including documentation.
+        label='Schema contracts'
+        if label in found:
+            file,num,mode=found[label]
+            context=' '.join(doc['files'][file].splitlines()[num-1:num+1]).lower()
+            for pattern,verb in [('export','Export'),('generate|to_json_schema','Generate'),('packaged','Package'),('trace schema','Describe'),('validat','Validate')]:
+                if re.search(pattern,context):
+                    found[label]=[file,num,mode+' · '+verb]
+                    break
         if found:
             features[key]=found
         for name,(_,_,mode) in found.items():
+            mode=mode.split(' · ')[0]
             if name in RULES and (mode in ('Implementation','Mention') or name=='Consent checks' and mode=='Example'):
                 signals[name][key]='t' if mode=='Mention' else 'f'
     for name,rows in signals.items():
