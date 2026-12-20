@@ -1,3 +1,4 @@
+from atlas_imports import imports
 import json
 import unittest
 from atlas_knowledge import build, classify, evidence, packages
@@ -114,3 +115,34 @@ class KnowledgeTest(unittest.TestCase):
             client['files']['.github/workflows/ci.yml']='- uses: a/runner@main'
         links=build([root,*clients],lambda t:[[.91]*len(t)]*len(t))['edges']
         self.assertEqual([link[2] for link in links],['uses','uses'])
+
+    def test_static_imports_skip_local_modules_comments_and_expressions(self):
+        for path, text, expected in [
+            ('a.py', '# import foo\nfrom .bar import x\nfrom core_sdk.util import a', [('pip:core-sdk',3)]),
+            ('b.rs', 'use crate::x;\nuse foo_core::Bar;', [('cargo:foo-core',2)]),
+            ('c.js', """import x from '@org/tool/sub';
+require("lib"); require(variable); import('./local.js');
+// require('ignored')
+const ignored = "import foo from 'bar'";""", [('npm:@org/tool',1),('npm:lib',2)]),
+        ]:
+            with self.subTest(path=path):
+                self.assertEqual(list(imports(path,text)), expected)
+
+    def test_multiple_sources_and_reciprocal_links(self):
+        a,b=doc('a',repo='org/a'),doc('b',repo='org/b')
+        a['files']={'pyproject.toml':'[project]\ndescription="sdk"\ndependencies=["sdk"]',
+                    'main.py':'import sdk'}
+        b['files']={'pyproject.toml':'[project]\nname="sdk"', 'README.md':'https://github.com/org/a'}
+        graph=build([a,b],matrix)
+        self.assertEqual(graph['edges'],[['a','b','depends',100,'pyproject.toml',3]])
+        self.assertEqual({(p[0],p[1],p[2]) for p in graph['proofs']},{('a','b','imports'),('b','a','ref')})
+        b['stub']=True
+        graph=build([a,b],matrix)
+        self.assertEqual(graph['edges'],[])
+        self.assertEqual(graph['topics']['b'],7)
+
+    def test_dense_explicit_references_form_a_family(self):
+        docs=[doc(n,repo='org/'+n) for n in 'abc']
+        for d,other in zip(docs,'bca'):
+            d['files']['README.md']='https://github.com/org/'+other
+        self.assertIn(['a','b','c'],build(docs,matrix)['systems'].values())

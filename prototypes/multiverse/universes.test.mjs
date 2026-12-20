@@ -89,3 +89,13 @@ test('cinematic materials freeze and rewind without allocating or leaking GPU re
     assert.ok([...disposed.values()].every(count => count === 1), 'shared GPU resources are disposed once');
   }
 });
+
+test('one star and one ray per project in the destination ecosystem', () => {
+  const world=createUniverse(1,[.1,.4,.8]);
+  try {
+    const group=world.group.getObjectByName('Project constellation');
+    assert.deepEqual(group.children.map(n=>n.geometry.attributes.position.count),[3,6]);
+    world.update(2);
+    assert.ok(group.rotation.y>0);
+  } finally { world.dispose(); }
+});

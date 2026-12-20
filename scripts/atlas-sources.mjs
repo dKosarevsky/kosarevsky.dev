@@ -3,6 +3,19 @@ import { makeAtlas } from '../assets/atlas-data.js';
 import { projects } from '../assets/projects.js';
 import { setTimeout as delay } from 'node:timers/promises';
 
+const byTopic = [
+  'agent-wrangler AI-Talks CU-personal_assistant DALLE-2 BlackFriday-GPTs-Prompts albu-mcp albu-tta agent-anvil agent-anvil-action agent-anvil-demo-agent agent-anvil-leaderboard agent-reliability-benchmark agents-forum axiom axiom-edge axiom-prompt-lab laconian',
+  'a-move-ago agent-alibi agents-salvo astro-courier zero-corpus spherical-snake starship-janitor',
+  'blackhole cha parallel-worlds yu math_modelling modelling_labs opencv_labs',
+  'agent-arch agent-patterns-site keys-214 py-typing bmstu_BGQW db_cp edu_blog geekbrains hw_golang infosec_labs iu7 jun myODS SEF_lab algo',
+  'animo aximo aximo-voice music-fest',
+  'ajpegli lifeboat shapewitness streamsplit ignoreimpact axiom-lct-fsp clipy dentist npx_card parsers video_downloader web-dev zebrate trix AnimaDao animadao-action animadao-core aif aif-core driftdoctor aqualisys',
+  'airflow-s dbt_duckdb dtc-de highload_server networks smtp_client',
+  'dKosarevsky kosarevsky.dev',
+].map(row => row.split(' '));
+
+export const editorial = Object.fromEntries(byTopic.flatMap((ids,group)=>ids.map(id=>[id,group])));
+
 export async function readPublic(url, html = false) {
   const origin = new URL(url).origin;
   for (let attempt=0; attempt<3; attempt++) {
@@ -47,11 +60,20 @@ export async function readPublic(url, html = false) {
 const manifests = ['README.md','package.json','pyproject.toml','Cargo.toml','action.yml','action.yaml'];
 export function sourceFiles(paths) {
   const workflows = paths.filter(p=>/^\.github\/workflows\/[\w.-]+\.ya?ml$/.test(p)).sort().slice(0,12);
-  return [...manifests.filter(p=>paths.includes(p)), ...workflows];
+  const safe = paths.filter(p=>/^(?:[\w-]+\/){0,4}[\w-]+\.(?:py|rs|js|mjs)$/.test(p) &&
+    !/(^|\/)(?:vendor|build|dist|node_modules|tests?|examples?|migrations|target)\//i.test(p));
+  const rank = p => (/^(main|cli|lib|index|service|app)\./.test(p.split('/').at(-1)) ? 0 : 10) + p.split('/').length;
+  const code = safe.sort((a,b)=>rank(a)-rank(b) || a.localeCompare(b,'en')).slice(0,5);
+  const reports = paths.filter(p=>/^(?:lab_\d+\/report|8sem\/networks)\.md$/.test(p)).sort().slice(0,10);
+  return [...manifests.filter(p=>paths.includes(p)), ...workflows,...code,...reports];
+}
+
+export function isStub(paths) {
+  return !paths.some(p=>!/(^\.|^LICENSE|^NOTICE|^DCO$|^CONTRIBUTING|^CODE_OF_CONDUCT)/i.test(p));
 }
 
 export async function collect(data, metadata, read = readPublic, inventory) {
-  const docs = makeAtlas(projects,data)
+  const docs = makeAtlas(projects,{...data,knowledge:{topics:editorial}})
     .filter(n=>!n.parent && !['Activity','Gist','Fork'].includes(n.kind))
     .map(n => ({
       label: /^(repo|site):/.test(n.id) ? undefined : n.group,
@@ -63,12 +85,16 @@ export async function collect(data, metadata, read = readPublic, inventory) {
   for (const doc of docs) {
     if (doc.repo) {
       tasks.push(async () => {
-        const files = inventory ? sourceFiles(await inventory(doc.repo)) : manifests;
+        const paths = inventory && await inventory(doc.repo);
+        const files = paths ? sourceFiles(paths) : manifests;
+
         for (const file of files) {
           const base = 'https://raw.githubusercontent.com/'+doc.repo+'/HEAD/';
           const text = await read(base+file);
           if (text) doc.files[file] = text;
         }
+        if (paths) doc.stub = isStub(paths) || (isStub(paths.filter(p=>p!=='README.md')) &&
+            (doc.files['README.md'] || '').trim().length<30 && !doc.description);
       });
     }
     if (doc.host && data.sites.some(s=>doc.host===s+'.kosarevsky.dev')) {
@@ -78,8 +104,9 @@ export async function collect(data, metadata, read = readPublic, inventory) {
   await Promise.all(Array.from({length:6},async () => {
     while (tasks.length) await tasks.shift()();
   }));
+  for (const d of docs) if (d.html) d.stub=false;
   const readmes = docs.filter(d=>d.files['README.md']).length;
-  console.log('Semantic inputs: %d projects, %d READMEs, %d manifests and workflows, %d websites',docs.length,readmes,
+  console.log('Semantic inputs: %d projects, %d READMEs, %d supporting files, %d websites',docs.length,readmes,
     docs.reduce((count,d)=>count+Object.keys(d.files).length,0)-readmes,docs.filter(d=>d.html).length);
   if (docs.length > 30 && readmes < 10) throw Error('Insufficient public documents for the atlas');
   return docs;

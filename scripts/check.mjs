@@ -4,6 +4,7 @@ import { fileURLToPath } from 'node:url';
 import path from 'node:path';
 import { SourceTextModule } from 'node:vm';
 import { projects, filterProjects } from '../assets/projects.js';
+import { editorial } from './atlas-sources.mjs';
 import { makeAtlas, groups, connections } from '../assets/atlas-data.js';
 import { repos, owners, sites, snippets, activity, knowledge, dates } from '../assets/atlas-index.js';
 
@@ -27,16 +28,20 @@ const atlasIds = new Set(atlas.map(n => n.id));
 assert.equal(atlasIds.size, atlas.length, 'Duplicate atlas node');
 const classified = atlas.filter(n=>!n.parent && !['Activity','Gist','Fork'].includes(n.kind));
 assert.deepEqual(new Set(Object.keys(knowledge.topics)), new Set(classified.map(n=>n.id)));
-for (const n of classified) assert.equal(knowledge.topics[n.id],n.group,n.id);
+for (const n of classified) {
+  assert.equal(knowledge.topics[n.id],n.group,n.id);
+  if (n.repo && !n.id.startsWith('repo:')) assert.equal(n.group,editorial[n.id],n.id);
+}
 assert.equal(dates.length,repos.length+snippets.length);
 assert.ok(dates.every(pair=>Array.isArray(pair) && (!pair.length ||
   (/^\d{4}-(0[1-9]|1[0-2])$/.test(pair[0]) && (!pair[1] || pair[1]>=pair[0])))));
 assert.equal(new Set(knowledge.edges.map(([a,b])=>[a,b].sort().join('|'))).size,knowledge.edges.length);
-for (const [a,b,kind,,file,line] of knowledge.edges) {
+for (const [a,b,kind,,file,line] of [...knowledge.edges,...knowledge.proofs]) {
+  assert.ok(!knowledge.stubs.includes(a) && !knowledge.stubs.includes(b));
   assert.ok(atlasIds.has(a) && atlasIds.has(b) && a!==b);
   if (!['stack','similar'].includes(kind)) {
     assert.ok(Number.isInteger(line) && line>0);
-    assert.ok(/^(README\.md|pyproject\.toml|package\.json|Cargo\.toml|action\.ya?ml|\.github\/workflows\/[\w.-]+\.ya?ml)$/.test(file));
+    assert.ok(/^(?:(?:[\w-]+\/){0,4}[\w-]+\.(?:rs|js|mjs|py|md)|README\.md|pyproject\.toml|package\.json|Cargo\.toml|action\.ya?ml|\.github\/workflows\/[\w.-]+\.ya?ml)$/.test(file));
   }
 }
 for (const table of [knowledge.concepts,knowledge.systems]) {
@@ -47,7 +52,7 @@ for (const table of [knowledge.concepts,knowledge.systems]) {
 }
 for (const [a,b,kind,weight] of connections(atlas)) {
   assert.ok(atlasIds.has(a) && atlasIds.has(b) && a!==b);
-  assert.ok(['ref','uses','optional','depends','domain','part','complements','implements','inspired','stack','similar'].includes(kind) && weight>0 && weight<=100);
+  assert.ok(['ref','imports','uses','optional','depends','domain','part','complements','implements','inspired','stack','similar'].includes(kind) && weight>0 && weight<=100);
 }
 assert.deepEqual(owners, ['dKosarevsky','agent-axiom','Absolentia']);
 assert.ok(owners.every((_,i) => repos.some(([owner]) => owner === i)));
@@ -74,8 +79,8 @@ assert.ok(sites.length && sites.every(s => /^[a-z0-9-]+$/.test(s)));
 assert.deepEqual([...new Set(domains.filter(host => host.endsWith('.kosarevsky.dev')))].sort(),
   sites.map(s => s+'.kosarevsky.dev').sort());
 assert.equal(atlas.filter(n => n.kind === 'Gist').length, snippets.length);
-assert.equal(atlas.filter(n => n.parent).length, activity.length);
-assert.ok(atlas.filter(n => n.parent).every(n => n.kind === 'External activity'));
+assert.equal(atlas.filter(n => n.kind==='External activity').length, activity.length);
+assert.ok(atlas.filter(n => n.parent).every(n => n.kind === 'External activity' || n.kind === 'Upstream'));
 assert.deepEqual(atlas.find(n => n.id === 'fortran').links.map(([,url]) => url), ['#project-fortran']);
 for (const href of links) {
   if (/^https:\/\/github.com\/(agent-axiom|dKosarevsky|Absolentia)\//i.test(href)) {

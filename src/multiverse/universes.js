@@ -17,7 +17,8 @@ mix(mix(hash(i+vec3(0,0,1)),hash(i+vec3(1,0,1)),f.x),mix(hash(i+vec3(0,1,1)),has
 float fbm(vec3 p){return .57*noise(p)+.28*noise(p*2.03)+.15*noise(p*4.09);}`;
 
 /** Everything is in destination coordinates; the entrance is at the origin. */
-export function createUniverse(index = 0) {
+const skies = typeof __ATLAS_SKIES__ === 'undefined' ? [] : __ATLAS_SKIES__;
+export function createUniverse(index = 0, sky = skies[index]) {
   index = Number.isFinite(index) ? ((Math.trunc(index) % 3) + 3) % 3 : 0;
   const preset = UNIVERSES[index];
   const group = new THREE.Group();
@@ -196,6 +197,36 @@ export function createUniverse(index = 0) {
       animated.push(time => { object.rotation.set(phase, phase + time * .04, .3); });
     }
     cloud('Ash belt', 360, () => { const t = random() * TAU, r = 4 + random() * 2; return [Math.cos(t) * r + .5, Math.sin(t) * r * .35 - 1.3 + (random() - .5) * .45, -7 + Math.sin(t) * 4 + (random() - .5) * 2]; }, 0xdc8048, .12, .55);
+  }
+
+  // One beacon per project, both inside the portal and after crossing it.
+  // A stable phase per repository keeps the sky independent of API ordering.
+  if (sky?.length) {
+    const stars = [], rays = [];
+    for (const phase of sky) {
+      const a = phase * TAU, r = 1.3 + Math.sin(a*7)*.48;
+      const xyz = [r*Math.cos(a), .55*r*Math.sin(a), Math.sin(a*3)*.85];
+      stars.push(...xyz);
+      rays.push(0,0,0,...xyz);
+    }
+    const constellation = new THREE.Group();
+    constellation.name = 'Project constellation';
+    constellation.position.set(4.5,-1.12,-5.25);
+    const geometry = values => {
+      const g = own(new THREE.BufferGeometry());
+      g.setAttribute('position',new THREE.Float32BufferAttribute(values,3));
+      return g;
+    };
+    const light = own(new THREE.ShaderMaterial({
+      uniforms:{tint:{value:new THREE.Color(preset.accent)}}, transparent:true, depthWrite:false,
+      blending: THREE.AdditiveBlending,
+      vertexShader:'void main(){vec4 p=modelViewMatrix*vec4(position,1.);gl_PointSize=clamp(210./max(1.,-p.z),4.,24.);gl_Position=projectionMatrix*p;}',
+      fragmentShader:'uniform vec3 tint;void main(){float d=length(gl_PointCoord-.5);gl_FragColor=vec4(tint+vec3(.55)*exp(-160.*d*d),exp(-23.*d*d));}',
+    }));
+    constellation.add(new THREE.Points(geometry(stars),light),
+      new THREE.LineSegments(geometry(rays),own(new THREE.LineBasicMaterial({color:preset.accent,transparent:true,opacity:.34,depthWrite:false}))));
+    group.add(constellation);
+    animated.push(time=>constellation.rotation.set(.1,time*.08,.35+.17*Math.sin(time*.2)));
   }
 
   function update(time = 0) {

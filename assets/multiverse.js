@@ -1,8 +1,11 @@
 const loadRuntime = () => import('./multiverse-scene.js');
+export const destinations = [
+  ['Agent Anvil','#c8ff64'], ['Interactive Games','#9abfff'], ['Interactive research','#ffb05c'],
+];
 const phases = { align: 'ALIGNING', open: 'LINK OPEN', transfer: 'IN TRANSIT', arrive: 'SIGNAL RECEIVED' };
 
 /** The page owns motion preferences; this controller owns loading and artwork controls. */
-export function initMultiverse(host, { motion = true, loadScene = loadRuntime } = {}) {
+export function initMultiverse(host, { motion = true, loadScene = loadRuntime, onArrival } = {}) {
   const find = selector => host.querySelector(selector);
   const canvas = find('canvas');
   const teleportButton = find('[data-node-teleport]');
@@ -94,6 +97,9 @@ export function initMultiverse(host, { motion = true, loadScene = loadRuntime } 
           updateControls();
           if (!next.active && (next.completedCount !== announcedCount || worldChanged)) {
             announcedCount = next.completedCount;
+            if (announcedCount && destinations[next.currentUniverse]) {
+              onArrival?.(next.universeName,...destinations[next.currentUniverse]);
+            }
             describeStillState();
           }
         },
