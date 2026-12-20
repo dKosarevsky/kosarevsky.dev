@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { candidate, cloudflare, githubIndex, pages, repoRows, serialize } from './sync-atlas.mjs';
+import { candidate, cloudflare, githubIndex, githubReader, pages, repoRows, serialize } from './sync-atlas.mjs';
 import { makeAtlas, connections, groups } from '../assets/atlas-data.js';
 import { owners } from '../assets/atlas-index.js';
 import { projects } from '../assets/projects.js';
@@ -81,4 +81,10 @@ test('new sites join matching repos, missing repos retain curated cards without 
   assert.equal(nodes.filter(n=>n.kind==='Website' && n.name==='new-standalone').length,1);
   assert.ok(connections(nodes).flat().every(id=>nodes.some(n=>n.id===id)));
   assert.doesNotMatch(JSON.stringify(nodes), /chess\.kosarevsky\.dev|github\.com\/agent-axiom\/agent-anvil/);
+});
+
+test('only Gist requests omit the repository token, including subsequent pages', () => {
+  const get = githubReader('test-token', (url, token) => token);
+  assert.equal(get('https://api.github.com/users/example/gists?page=2'), undefined);
+  assert.equal(get('https://api.github.com/users/example/repos?page=2'), 'test-token');
 });
