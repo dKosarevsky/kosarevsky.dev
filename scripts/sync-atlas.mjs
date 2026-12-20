@@ -109,6 +109,11 @@ async function contributions(get) {
   return {activity: [...activity].sort(), prOnly: [...prOnly].sort()};
 }
 
+// Installation tokens cannot read user gists. Keep anonymous reads on that endpoint only.
+export function githubReader(token, read = request) {
+  return url => read(url, new URL(url).pathname.endsWith('/gists') ? undefined : token);
+}
+
 export async function githubIndex(sites, get) {
   const repos = [];
   for (const [index, login] of owners.entries()) {
@@ -186,7 +191,7 @@ async function main() {
   } else {
     console.warn('::warning::Cloudflare is not configured. Using reviewed project sites.');
   }
-  const data = await githubIndex(sites, url => request(url,GITHUB_TOKEN));
+  const data = await githubIndex(sites, githubReader(GITHUB_TOKEN));
   console.log('GitHub: %d repositories, %d gists, %d external repositories',data.repos.length,data.snippets.length,data.activity.length);
   const source = serialize(data);
   if (process.argv.includes('--dry-run')) return;
