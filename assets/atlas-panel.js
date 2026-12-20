@@ -13,7 +13,7 @@ export function initPanel(host, all, motion, {groups,slice,explain,sky,months}) 
     n.search = [n.name,n.id,n.repo,n.language,n.role,n.kind,n.copy,groups[n.group][0],...n.links.flat(),
       n.id === 'kosarevsky.dev' ? 'www.kosarevsky.dev' : ''].join(' ').toLowerCase();
   }
-  const overview = [], related = [];
+  const trail=new Set(), overview = [], related = [];
   let graph, nodes, roots, byId, topics, month, timer, mode=sky?'sky':'topics';
   let branch, parent, selected, matches, tracing, paused = false;
   let tools, serial=0, arrival, sequence=0, unexpected=false, page=0;
@@ -60,12 +60,12 @@ export function initPanel(host, all, motion, {groups,slice,explain,sky,months}) 
     $('.atlas-hint').hidden=!!trip;
     box.hidden=!trip;
   }
-  function startFlight() { explore(()=>effects(({flight,forks,parallel})=>{
-    flights ||= parallel(graph,tracing.map(n=>n.id),tools);
+  function startFlight(reel) { explore(()=>effects(({flight,forks,parallel})=>{
+    if(!reel) flights ||= parallel(graph,tracing.map(n=>n.id),tools);
     const field=s=>box.querySelector(s);
-    trip=flight(tracing,explain,(a,b)=>related.find(([x,y])=>
+    trip=flight(reel||tracing,explain,(a,b)=>related.find(([x,y])=>
       x===a.id && y===b.id || x===b.id && y===a.id),{
-      graph,storyline,forks:forks(field('select'),flights,graph,ids=>journey(ids,true)),caption:field('strong'),detail:field('p'),pause:field('[data-pause]'),
+      graph,reel,storyline,forks:forks(field('select'),reel?[[]]:flights,graph,ids=>journey(ids,true)),caption:field('strong'),detail:field('p'),pause:field('[data-pause]'),
       next:field('[data-next]'),prev:field('[data-prev]'),refresh:()=>sky.focus(),
     },finishFlight,motion && !paused);
     display(true);
@@ -76,7 +76,7 @@ export function initPanel(host, all, motion, {groups,slice,explain,sky,months}) 
   function finishFlight() {
     trip=null;
     render();
-    list.querySelector('.atlas-fly')?.focus({preventScroll:true});
+    (list.querySelector('.atlas-fly')||discover).focus({preventScroll:true});
   }
   box.querySelector('[data-exit]').onclick=finishFlight;
   function highlight(n) {
@@ -110,6 +110,7 @@ export function initPanel(host, all, motion, {groups,slice,explain,sky,months}) 
       button.classList.add('atlas-relation');
       button.lastElementChild.textContent = reason;
     }
+    if(n.arrived && !month) button.firstChild.prepend('New · ');
     button.onclick = () => choose(n,true);
     button.onpointerenter = button.onfocus = () => highlight(n);
     button.onpointerleave = button.onblur = () => highlight(null);
@@ -147,15 +148,15 @@ export function initPanel(host, all, motion, {groups,slice,explain,sky,months}) 
     return related.filter(([a,b])=>a===n.id || b===n.id)
       .map(([a,b])=>byId.get(a===n.id ? b : a));
   }
-  function relation(a,b) {
+  function relation(a,b,target=list) {
     const edge = related.find(([x,y])=>x===a.id && y===b.id || x===b.id && y===a.id);
-    list.append(row(b,explain(edge,a.id)+(graph.intent==='Evolution'&&b.dates?.[0]?' · '+b.dates[0]:'')));
+    target.append(row(b,explain(edge,a.id)+(graph.intent==='Evolution'&&b.dates?.[0]?' · '+b.dates[0]:'')));
     const box=el('details','','atlas-why');
     box.append(el('summary','Why connected?'+(edge.both?' ↔':'')));
     box.ontoggle=()=>{
       if (box.open && box.childElementCount===1) explore(({why})=>why(box,edge,byId,el));
     };
-    list.append(box);
+    target.append(box);
   }
   let destination='';
   function share(ids) {
@@ -181,7 +182,7 @@ export function initPanel(host, all, motion, {groups,slice,explain,sky,months}) 
       if (storyline) list.append(el('p',storyline,'atlas-note'));
       if (sky) {
         const fly=el('button','✦ Semantic warp · Fly this route','atlas-fly');
-        fly.onclick=startFlight;list.append(fly);
+        fly.onclick=()=>startFlight();list.append(fly);
       }
       const ids=tracing.map(n=>n.id);
       share(ids);
@@ -198,7 +199,13 @@ export function initPanel(host, all, motion, {groups,slice,explain,sky,months}) 
         }
       }));
       list.append(row(selected,'Starting point'+(selected.dates?.[0]?' · '+selected.dates[0]:'')));
-      for (let i=1; i<tracing.length; i++) relation(tracing[i-1],tracing[i]);
+      let target=list;
+      if(ids.length>5){
+        target=el('details','','atlas-steps');
+        target.append(el('summary','Via '+tracing[ids.length>>1].name+' · Show all '+(ids.length-1)+' hops'));
+        list.append(target);
+      }
+      for (let i=1; i<tracing.length; i++) relation(tracing[i-1],tracing[i],target);
       view?.show(tracing,null,[],null,tracing);
     } else {
       const paths = tools.routesFrom(routesFor(),selected.id);
@@ -236,7 +243,7 @@ export function initPanel(host, all, motion, {groups,slice,explain,sky,months}) 
       signal.textContent=month ? (chapter?chapter.name+' · ':'')+ (born.length ? 'New group · '+born.map(h=>h.name).join(' / ') :
         active[0][1] ? 'Most active · '+active[0][0]+' · '+active[0][1]+' commits' : 'GitHub history · '+month)
         : arrival && branch?.name===arrival.system ? arrival.name+' / '+arrival.system :
-        openSky()?'Each bright star is a project. Select a galaxy.':'Select a star or zoom into a group';
+        openSky() && graph.dual?'Each beam follows one project. Pick a group.':openSky()?'Each bright star is a project. Select a galaxy.':'Select a star or zoom into a group';
     }
     if (month && graph.since && month>=graph.since) {
       const delta=graph.changes.filter(r=>r[0]===month);
@@ -251,7 +258,7 @@ export function initPanel(host, all, motion, {groups,slice,explain,sky,months}) 
       b.onclick = back;
       nav.append(b);
     }
-    const title = el('span',selected ? selected.role || selected.kind : matches ? matches.length+' results' : branch?.name || ({sky:(layer||'Universe 8.0')+' · '+graph.sky.length+(layer?' groups':' galaxies'),story:'My story',tech:'Technology',topics:'Explore by topic',concepts:'Shared ideas',systems:'Explore ecosystems'})[mode]);
+    const title = el('span',selected ? selected.role || selected.kind : matches ? matches.length+' results' : branch?.name || ({sky:(layer||'Universe 9.0')+' · '+graph.sky.length+(layer?' groups':' galaxies'),story:'My story',tech:'Technology',topics:'Explore by topic',concepts:'Shared ideas',systems:'Explore ecosystems'})[mode]);
     title.setAttribute('role','status');
     nav.append(title);
     if (tracing) {
@@ -326,6 +333,11 @@ export function initPanel(host, all, motion, {groups,slice,explain,sky,months}) 
         fx.legend(graph,el,list);
         if (layer==='Evolution') fx.compare(list,graph,month,months,slice,el);
       }
+      if(openSky()&&!month&&roots.some(n=>n.arrived)){
+        const newStars=el('button','New this month · Explore arrivals','atlas-more');
+        newStars.onclick=recent;
+        list.append(newStars);
+      }
       if (matches?.note) list.append(el('p',matches.note,'atlas-note'));
       if (matches?.walk?.length) {
         const btn=el('button','Trace · '+matches.walk.map(id=>byId.get(id).name).join(' → '),'atlas-more');
@@ -370,7 +382,8 @@ export function initPanel(host, all, motion, {groups,slice,explain,sky,months}) 
 
           const more=el('details','','atlas-why');
           more.append(el('summary','Why this route?'+(others.length?' · '+others.length+' more':'')),
-            el('p',['Primary','On focus','Filter'][best.tier]+' · '+best.score+' base · '+Math.round(strength*100)+' overall'));
+            el('p',best.path.map(id=>byId.get(id).name).join(' → ')),
+            el('p',['Primary','On focus','Filter'][best.tier]+' · evidence '+best.score+' · bridge '+Math.round(strength*100)));
           for (const {label,path} of others) {
             const alt=el('button',label,'atlas-more');
             alt.onclick=()=>journey(path,true);
@@ -461,6 +474,7 @@ export function initPanel(host, all, motion, {groups,slice,explain,sky,months}) 
       }
       branch = n;
     } else {
+      if(n.role)trail.add(n.id);
       selected = n;
       if (connecting) {
         connecting=false;
@@ -511,7 +525,7 @@ export function initPanel(host, all, motion, {groups,slice,explain,sky,months}) 
     matches=connecting?roots.filter(n=>n.role && n.search.includes(q) && connected(n).length):q?unique(search(nodes,graph,q)):null;
     if (matches) matches.query=input.value;
     render();
-    if (matches && !connecting && (!matches.length || /connect|between|relat|link|from|journey|reach/.test(q))) explore(({ask})=>{
+    if (matches && !connecting && (!matches.length || /connect|between|relat|link|from|journey|reach| to /.test(q))) explore(({ask})=>{
       const {items,walk,note}=ask(graph,q);
       if(note) matches=[];
       matches=unique([...new Set([...matches,...items])]);
@@ -540,6 +554,12 @@ export function initPanel(host, all, motion, {groups,slice,explain,sky,months}) 
   discover.onclick=()=>{
     stop();
     const kind=$('select').value;
+    if(kind==='cinema' && sky){
+      const reel=graph.story.filter(h=>h.date);
+      if(reel.length>1)return startFlight(reel);
+      signal.textContent='Too few chapters. Try Present.';
+      return;
+    }
     if (kind==='history') {
       if (!play.disabled) play.click();
       else setMode('story');
@@ -618,7 +638,7 @@ export function initPanel(host, all, motion, {groups,slice,explain,sky,months}) 
     range.setAttribute('aria-valuetext',now.textContent);
     const prior=graph;
     graph=slice(month,fx?.project,layer);
-    graph.all=allLinks;graph.intent=intent.value;graph.month=month;
+    graph.trail=trail;graph.all=allLinks;graph.intent=intent.value;graph.month=month;
     for(const b of host.querySelectorAll('[data-layer]')) b.setAttribute('aria-pressed',b.dataset.layer===layer);
     if (timer && prior && +range.value) {
       if(layer==='Evolution')graph.growth=fx.spread(prior,graph);
@@ -642,6 +662,16 @@ export function initPanel(host, all, motion, {groups,slice,explain,sky,months}) 
   for (const b of host.querySelectorAll('[data-layer]')) b.onclick=()=>effects(()=>{
     stop(); layer=b.dataset.layer; mode='sky'; seek();
   });
+  function recent(){
+    matches=roots.filter(n=>n.arrived);
+    render(true);
+  }
+  control('trail').onclick=()=>{
+    stop();reset();
+    matches=[...trail].reverse().map(id=>byId.get(id)).filter(Boolean);
+    matches.note='Projects visited on this page · visible at '+now.textContent;
+    render(true);
+  };
   control('all').onclick=()=>{
     allLinks=!allLinks;
     control('all').setAttribute('aria-pressed',allLinks);
@@ -711,6 +741,7 @@ export function initPanel(host, all, motion, {groups,slice,explain,sky,months}) 
   seek();
   setMotion(motion);
   return {setMotion,open(action,world) {
+    if(action==='recent')return recent();
     if(action==='intent')return intent.onchange();
     if (action==='link') {
       const q=new URLSearchParams(location.search), ids=q.getAll('map');

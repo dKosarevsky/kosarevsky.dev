@@ -9,7 +9,7 @@ export function cost([a,b,kind,weight]) {
 }
 
 // Positive costs favor short, well-sourced walks. Concept hops remain possible.
-export function ranked(graph,edges=graph.edges) {
+export function ranked(graph,edges=graph.edges,local=false) {
   const mode=graph.intent||'Meaning';
   const out=[],degree=new Map();
   if(mode==='Discovery') for(const [a,b,t] of edges) if(t!=='tech')
@@ -21,7 +21,7 @@ export function ranked(graph,edges=graph.edges) {
     const direct=!['domain','similar','tech','concept','stack','archived'].includes(kind);
     if(mode==='Evidence'&&!direct) continue;
     const engineering=mode==='Engineering';
-    if(!engineering && (tech||edge.source?.[0]==='u')) continue;
+    if(!engineering && (tech&&!graph.ends?.includes(b)||edge.source?.[0]==='u')) continue;
     const x=graph.byId.get(a),y=graph.byId.get(b);
     const broad=edge.frequency>=7;
     const technical=concept && (['t','p','f'].includes(edge.facet) ||
@@ -37,6 +37,7 @@ export function ranked(graph,edges=graph.edges) {
     if(mode==='Discovery'){
       value+=Math.max(0,degree.get(a)-4)**2*5+Math.max(0,degree.get(b)-4)**2*5;
       if(x.group!==y.group && !technical)value*=.4;
+      if(!local)value+=85*((x.traffic||0)+(y.traffic||0));
     }
     const left=out.clock&&x.dates?.[0],right=out.clock&&y.dates?.[0];
     out.push(Object.assign([...edge],{forward:value+(left>right?110:0),backward:value+(right>left?110:0)}));
@@ -108,7 +109,7 @@ export function route(edges,start,end) {
 // The overview keeps the full inventory. A destination gets only walks
 // allowed by the chosen priority, sorted by their real traversal costs.
 export function destinations(graph,portals) {
-  const edges=ranked(graph),costs=new Map();
+  const edges=ranked(graph,graph.edges,true),costs=new Map();
   for(const e of edges) {
     costs.set(e[0]+'|'+e[1],e.forward);
     costs.set(e[1]+'|'+e[0],e.backward);
@@ -147,10 +148,15 @@ export function unexpected(graph,index,origin,ai=false) {
       const proven=path.slice(1).filter((id,i)=>edges.slice(0,graph.count).some(([a,b,k])=>
         !['similar','domain','stack'].includes(k) && (a===path[i]&&b===id || b===path[i]&&a===id))).length;
       const score=proven*4+diversity*2 + (end.preview ? 3 : end.copy ? 2 : 0) - Math.abs(path.length-5);
-      choices.push({path,score});
+      const seen=graph.trail;
+      choices.push({path,score:score-(seen?path.slice(1).reduce((s,id)=>s+(seen.has(id)?id===end.id?80:3:0),0):0)});
     }
     choices.sort((a,b)=>b.score-a.score || a.path.join().localeCompare(b.path.join(),'en'));
-    if (choices.length) return choices[origin ? index%choices.length : 0].path;
+    if(choices.length){
+      const fresh=choices.filter(c=>!graph.trail?.has(c.path.at(-1)));
+      const options=fresh.length?fresh:choices;
+      return options[origin?index%Math.min(4,options.length):0].path;
+    }
   }
   if (!fallback && origin) {
     const paths=routesFrom(ranked(graph),origin.id);
@@ -186,6 +192,7 @@ export async function why(panel,edge,byId,el) {
       return;
     }
   }
+  if(edge.frequency)panel.append(el('small',edge.frequency+' projects · '+(edge.frequency>=7?'broad topic':'narrow topic')));
   if (edge.cut) panel.append(el('p','Without this idea, the map splits into separate groups unless you include technology links.'));
 
   const proof=(id,file,line)=>cite(panel,el,byId.get(id),data,file,line);
@@ -286,24 +293,39 @@ export function ask(graph,q) {
   const terms=[...new Set(tokenize(q))], rooms=[...graph.concepts,...graph.tech];
   const named=rooms.filter(h=>tokenize(h.name).every(w=>terms.includes(w)))
     .sort((a,b)=>q.indexOf(a.name.toLowerCase())-q.indexOf(b.name.toLowerCase()));
-  const paths=ranked(graph);
-  if (/connect|between|relat|link|from|journey|reach/.test(q)) {
-    const clean=s=>' '+s.toLowerCase().replace(/[^a-z0-9]+/g,' ').trim()+' ';
-    const query=clean(q),hits=[];
-    for(const n of graph.roots) if(n.role) for(const key of [n.name,n.id]){
+  let paths=ranked(graph);
+  if (/connect|between|relat|link|from|journey|reach| to /.test(q)) {
+    const clean=s=>' '+s.toLowerCase().replace(/[^a-z0-9+#]+/g,' ').trim()+' ';
+    const query=clean(q.replace(/^.*?\bfrom (.+?) to (.+)$/,'$1 to $2').replace(/^(.+) from (.+)$/,'$2 to $1')),hits=[];
+    for(const n of [...graph.roots,...rooms]) if(n.role||n.hub) for(const key of [n.name,n.id]){
       const word=clean(key),at=query.indexOf(word);
       if(at>=0 && word.length>3)hits.push({n,at,end:at+word.length-1});
     }
     hits.sort((a,b)=>a.at-b.at||b.end-a.end);
     const a=hits[0],b=hits.find(h=>h.at>=a.end && h.n!==a.n);
-    if(b){
-      const walk=route(paths,a.n.id,b.n.id);
-      return {walk,items:walk.map(id=>graph.byId.get(id)),note:walk.length?'Open a step to inspect the connection.':'No path here. Try Meaning at Present.'};
+    if(b && (a.n.role||b.n.role||a.n.kind==='Technology'||b.n.kind==='Technology'||/hops?/.test(q))){
+      const ends=[a.n.id,b.n.id];
+      paths=ranked({...graph,ends});
+      const limit=q.match(/\b(\d+)\s*(?:steps?|hops?|links?)\b/);
+      let walk=route(paths,...ends);
+      if(limit && walk.length>+limit[1]+1){
+        const short=route(paths.map(e=>Object.assign([...e],{forward:1,backward:1})),...ends);
+        if(short.length>+limit[1]+1)return {walk:[],items:[],note:'Shortest path here · '+(short.length-1)+' hops. Raise the limit.'};
+        walk=short;
+      }
+      const items=walk.map(id=>graph.byId.get(id));
+      if(!walk.length){
+        for(const n of [a.n,b.n])for(const [x,y] of paths)
+          if(x===n.id||y===n.id)items.push(graph.byId.get(x===n.id?y:x));
+        return {items,walk,note:graph.intent==='Evidence'?'No documented path. Direct neighbours shown where available. Try Meaning.':'No path here. Try Meaning at Present.'};
+      }
+      return {walk,items,note:'Open a step to inspect the connection.'};
     }
   }
   let walk=[],note;
-  const tech=named.filter(h=>h.kind==='Technology');
-  if (tech.length>1 && /combine|both|together|\band\b/.test(q)) {
+  if (named.length>1 && /combine|both|together|\band\b/.test(q) && !/connect|link|journey|between/.test(q)) {
+    const tech=named.filter(h=>!h.name.includes('&')||q.includes(h.name.toLowerCase()));
+    if(!tech.length)return {items:[],walk};
     const items=tech[0].children.filter(n=>tech.every(h=>h.children.includes(n)));
     return {items,walk,note:'Uses all of '+tech.map(h=>h.name).join(' + ')};
   }
@@ -365,7 +387,7 @@ export function cite(panel,el,n,data,file,line) {
   panel.append(link);
 }
 
-export const origin=s=>({u:'Supporting storage',e:'TextRank + E5',a:'Curated',f:'Project files',s:'Technology',g:'GitHub topic',t:'Text match'})[s]||'Project';
+export const origin=s=>({u:'Supporting storage',e:'Phrase + E5',a:'Curated',f:'Project files',s:'Technology',g:'GitHub topic',t:'Text match'})[s]||'Project';
 
 export async function signals(box,el,node,digest) {
   try {

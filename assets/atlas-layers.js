@@ -6,6 +6,42 @@ const facet={d:'Domain',c:'Concept',a:'Algorithm',r:'Architecture',p:'Protocol',
 
 export function project(graph,layer,group) {
   if (!layer) return group(graph);
+  if(layer==='Parallel'){
+    // One real project at each end of every beam. No artificial graph edges.
+    const sides=['Ideas','Technology'].map(name=>project(graph,name,group).sky);
+    const sky=sides.flat();
+    for(const [i,side] of sides.entries())for(const h of side){
+      h.portals=[];
+      h.clusters=sides[1-i].map(b=>({...b,children:h.children.filter(n=>b.children.includes(n)),clusters:null,portals:null})).filter(b=>b.children.length);
+    }
+    return {...graph,sky,layer,bridges:[],dual(c,w,h,t,hot,hits,light){
+      const points=new Map();
+      c.save();c.font='12px system-ui';c.textBaseline='middle';
+      for(const [i,side] of sides.entries()){
+        const x=w*(i?.67:.33),dy=(h-102)/side.length;
+        c.textAlign=i?'left':'right';
+        for(const [j,g] of side.entries()){
+          const y=43+(j+.5)*dy,r=dy*.8;
+          hits.push({x,y,g,r:Math.min(18,r),top:y-10,left:i?x:0,width:x> w/2?w-x:x});
+          c.fillStyle=g===hot?'white':g.color;
+          c.fillText(g.name,x+(i?12:-12),y,w*.31-12);
+          light(x,y,16,g.color,.9);
+          for(const [k,n] of g.children.entries()){
+            const v=y+r*((k+.5)/g.children.length-.5);
+            if(!i){points.set(n,[x,v,g]);continue;}
+            const [a,b,from]=points.get(n),on=g===hot||from===hot;
+            c.strokeStyle=from.color+(on?'ea':hot?'0a':'48');
+            c.beginPath();c.moveTo(a,b);c.bezierCurveTo(w/2,b,w/2,v,x,v);c.stroke();
+            if(on||!hot){
+              const u=(t*.18+k*.23+j*.18)%1;
+              light(a+(x-a)*u,b+(v-b)*u*u*(3-2*u),on?8:4,n.color||from.color);
+            }
+          }
+        }
+      }
+      c.restore();
+    }};
+  }
   const stars=graph.roots.filter(n=>n.role);
   for (const h of graph.systems) for (const n of h.children) if (!stars.includes(n)) stars.push(n);
   const by=new Map(),seen=new Set();
@@ -104,11 +140,11 @@ export function dna(box,graph,n,el,choose,explain,journey) {
     let i=0;
     for (const h of union) {
       const part=el('button'),shared=common.includes(h);
-      const y=Math.sin(++i*.72)*14;
+      const y=Math.sin(++i*.72)*17;
       part.title=h.name+' · '+(shared?'Both':left.includes(h)?n.name:peer.name);
       part.setAttribute('aria-label',part.title);
       part.onclick=()=>choose(h,true);
-      part.style.cssText='color:'+(shared?'#ccff77':left.includes(h)?'#81dafa':'#eda9ef')+';height:'+(shared?Math.abs(2*y)+9:9)+'px;transform:translateY('+(shared?0:left.includes(h)?y:-y)+'px)';
+      part.style.cssText='--y:'+y+'px;--l:'+(left.includes(h)?1:.13)+';--r:'+(right.includes(h)?1:.13)+';color:'+(shared?'#ccff77':'#516780');
       segments.append(part);
     }
     output.append(segments);
@@ -267,6 +303,7 @@ export function compare(list,graph,month,months,slice,el) {
 
 export function legend(graph,el,list) {
   const text={
+    Parallel:'Ideas on the left, technologies on the right. Select a group to see the projects behind each beam.',
     Ideas:'Each star joins its first matching field. Arcs follow shared ideas.',
     Research:'Research themes and their applications. Select a group to inspect the evidence.',
     Evolution:'Creation years · choose a month or compare two. Earlier groupings are reconstructed.'+(graph.peak?' The green orbit marks the most active cohort by star brightness · '+graph.peak+'.':''),
@@ -278,7 +315,7 @@ export function legend(graph,el,list) {
 // Bounded Yen search. Prefix vertices cannot reappear in the spur.
 // Keep the requested flight first, even for an explicitly shared detour.
 export function parallel(graph,ids,tools){
-  const edges=tools.ranked(graph),start=ids[0],end=ids.at(-1);
+  const edges=tools.ranked({...graph,ends:[ids[0],ids.at(-1)]}),start=ids[0],end=ids.at(-1);
   const best=tools.route(edges,start,end);
   if(!best.length || ids.length>24)return [ids];
   const accepted=[best],pool=new Map();

@@ -124,6 +124,29 @@ def discover(docs, fields, concepts, vocabulary, tech, initial, imports):
         for label,(_,pattern) in vocabulary.items():
             if re.search(pattern,text):
                 origins[label][key]='t'
+        # These are independently observable traits, never inferred from an ID list.
+        paths=set(doc.get('paths',[]))|set(doc['files'])
+        if 'Dockerfile' in paths and any(re.fullmatch(r'(docker-)?compose\.ya?ml',p) for p in paths):
+            origins['Service deployment'][key]='f'
+        if any(p.endswith('/api.py') for p in paths) and any(p.endswith('/serializers.py') for p in paths):
+            origins['Web APIs'][key]='f'
+        names=' '.join(p.lower() for p in paths if p.endswith('.py'))
+        if doc.get('repo') and len(set(doc['repo'].casefold().split('/')))==1 and 'README.md' in paths:
+            origins['Personal profiles'][key]='f'
+        if re.search(r'\b(?:mlcourse\.ai|data engineering zoomcamp)\b',text):
+            origins['Data science'][key]='t'
+        if {'python','education'}<=set(doc.get('topics',[])):
+            origins['Python learning'][key]='g'
+        if (re.search(r'(?:speed_test|execution_time|remove_espaces|remove_extra_spaces)',names) and 'experiment' in text) or (
+                re.search('iterator.generator',names) and 'speed_test' in names):
+            origins['Programming exercises'][key]='f'
+            origins['Python learning'][key]='f'
+        html=doc.get('html','').lower()
+        if html and (re.search(r'\baction[- ]platforming\b',html) or
+                '<canvas' in html and re.search(r'\b(arcade game|поймай игрушки|catch the toys)\b',html)):
+            origins['Browser games'][key]='t'
+            if re.search(r'action[- ]platforming|catch the toys|поймай игрушки',html):
+                origins['Arcade games'][key]='t'
         if modules.keys() & {'pip:sqlalchemy','pip:pymongo','pip:psycopg2'}:
             origins['Databases'][key]='f'
         elif 'pip:sqlite3' in modules:

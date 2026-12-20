@@ -143,6 +143,13 @@ export function observations(old,k,docs,month) {
     if(date!==startTools) newer[key]=date;
   }
   k.toolsSeen=[startTools,newer];
+  // A first sync establishes the baseline. Retain arrivals for the UTC month,
+  // without reintroducing projects removed from the public inventory.
+  if(old?.topics){
+    const incoming=Object.keys(k.topics||{}).filter(id=>!k.stubs?.includes(id) &&
+      (!Object.hasOwn(old.topics,id)||old.stubs?.includes(id)||old.arrivals?.[0]===month&&old.arrivals[1].includes(id)));
+    if(incoming.length)k.arrivals=[month,incoming];
+  }
   k.predictions={};
   k.reviews={};
   for (const {repo,id,stub,label} of docs) {

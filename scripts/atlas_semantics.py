@@ -97,7 +97,7 @@ def module_edges(files):
                     targets.append((posixpath.join(prefix,m[1]),line))
                 if file.endswith('.rs') and (m:=re.match(r'^\s*use (crate|self)::(\w+)',s)):
                     targets.append((posixpath.join('src' if m[1]=='crate' else prefix,m[2]),line))
-                if file.endswith(('.ts','.js','.mjs','.tsx')):
+                if file.endswith(('.ts','.js','.mjs','.tsx')) and not s.lstrip().startswith(('//','*','/*')):
                     for path in re.findall(r'''(?:import|require)\(\s*['"](\.{1,2}/[\w./-]+)['"]\s*\)''',s):
                         targets.append((posixpath.normpath(posixpath.join(prefix,re.sub(r'\.(?:js|ts|mjs|tsx)$','',path))),line))
         for target,line in dict.fromkeys(targets):

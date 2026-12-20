@@ -4,7 +4,7 @@ from collections import Counter, defaultdict
 from atlas_intelligence import enrich, ontology, infer_families
 from atlas_signals import BOOK, infer, discover, layout, hierarchy
 from atlas_imports import import_index
-from atlas_discovery import technologies, phrases, families, formats
+from atlas_discovery import technologies, phrases, families, formats, semantic_groups
 from html.parser import HTMLParser
 import json
 import re
@@ -310,6 +310,7 @@ def build(docs, similarity, curated=()):
     for label,ids in auto.items():
         origins[label].update(dict.fromkeys(ids,'e'))
     detail=enrich(docs,concepts,origins,tech,witnesses,readmes)
+    semantic_groups(docs,fields,[[matrix[i][j] for j in rows] for i in rows],concepts,systems,origins,auto)
     sections=hierarchy(concepts)
     detail['parents']=ontology(concepts,sections)
     detail['aliases']=aliases

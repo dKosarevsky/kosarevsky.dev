@@ -4,6 +4,7 @@ import { createHash } from "node:crypto";
 import { fileURLToPath } from "node:url";
 import path from "node:path";
 import { build, transform } from "esbuild";
+import {minify} from "terser";
 import { delivery } from './atlas-delivery.mjs';
 import { destinations } from '../assets/multiverse.js';
 
@@ -95,6 +96,13 @@ await build({
   external:['./atlas-index.js','./atlas-panel.js','./atlas-explore.js','./atlas-layers.js'],
   bundle:true, format:'esm', target:'es2022', minify:true,
 });
+// Compress each independently cached entry. Public property names and
+// cross-module exports stay unchanged.
+for(const entry of ['atlas','atlas-panel','atlas-explore','atlas-layers']){
+  const dest=path.join(output,'assets',entry+'.js');
+  const {code}=await minify(await readFile(dest,'utf8'),{module:true,ecma:2022,compress:{passes:3}});
+  await writeFile(dest,code);
+}
 const sheet=path.join(output,'assets/style.css');
 await writeFile(sheet,(await transform(await readFile(sheet,'utf8'),{loader:'css',minify:true})).code);
 // One content revision keeps HTML and the complete lazy module graph in sync.

@@ -570,3 +570,51 @@ test('compressed runner sample produces exactly the same public assets',()=>{
   assert.deepEqual(details(packed.detail),k.detail);
   assert.deepEqual(delivery(serialize({knowledge:k})),delivery(serialize({knowledge:packed})));
 });
+
+import {drift} from './atlas-quality.mjs';
+
+test('arrivals expire next month and drift omits withdrawn projects',()=>{
+  const first={topics:{a:1,b:1,c:1},edges:[['a','b','imports']],concepts:{A:['a','c']}};
+  observations(null,first,[],'2026-02');
+  assert(!first.arrivals);
+  const next={topics:{a:1,b:1,d:1},edges:[],concepts:{}};
+  observations(first,next,[],'2026-03');
+  assert.deepEqual(next.arrivals,['2026-03',['d']]);
+  assert.deepEqual(drift(next,first),[['a','imports','b'],['a','concepts','A']]);
+  for(const month of ['2026-03','2026-04']){
+    const k={topics:next.topics,concepts:{}};
+    observations(next,k,[],month);
+    assert.deepEqual(k.arrivals,month==='2026-03'?next.arrivals:undefined);
+  }
+});
+
+test('bounded queries support concepts and tools, respect evidence and explain failures',()=>{
+  const g=snapshot(makeAtlas(projects));
+  const walk=ask(g,'Music to Fortran within 12 hops').walk;
+  assert.equal(walk[0],'Concept:Music');
+  assert.equal(walk.at(-1),'fortran');
+  assert(validWalk(g.edges,walk));
+  assert.match(ask(g,'Music to Fortran within 1 hop').note,/Shortest path/);
+  assert.deepEqual(ask(g,'How to reach Python from Agent Anvil?').walk,['agent-anvil','Technology:Python']);
+  g.intent='Evidence';
+  assert.match(ask(g,'From Agent Anvil to YU').note,/No documented/);
+});
+
+test('parallel compares the same stars without manufacturing edges and Director avoids revisits',()=>{
+  const g=snapshot(makeAtlas(projects));
+  const view=project(g,'Parallel',galaxies);
+  assert.equal(view.edges,g.edges);
+  assert.equal(view.bridges.length,0);
+  const seen=new Map();
+  for(const h of view.sky){
+    assert.deepEqual(new Set(h.clusters.flatMap(b=>b.children)),new Set(h.children));
+    for(const n of h.children)seen.set(n,1+(seen.get(n)||0));
+  }
+  assert(seen.size>50 && [...seen.values()].every(n=>n===2));
+  const start=g.byId.get('agent-anvil');
+  const end=direct(g,start,0,routing).at(-1);
+  g.trail=new Set([end]);
+  const path=direct(g,start,0,routing);
+  assert(validWalk(g.edges,path));
+  assert.notEqual(path.at(-1),end);
+});

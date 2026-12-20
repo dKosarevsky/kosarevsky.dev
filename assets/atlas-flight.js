@@ -13,7 +13,7 @@ export function flight(path,explain,edgeFor,ui,onExit,enabled) {
   const points=path.map((n,i)=>[.19*Math.sin(i*2.7),.14*Math.cos(i*1.6)]);
   let elapsed=0,at=-1,playing=enabled,allow=enabled;
   let cloud,windowImage,windowId;
-  const homes=path.map(n=>ui.graph?.sky.find(h=>h.children.includes(n)));
+  const homes=path.map(n=>ui.graph?.sky.find(h=>h.children.includes(ui.reel?n.children[0]:n)));
   function aperture(c,X,Y,f,step,phase,light,star,spiral) {
     const dest=Math.min(end,Math.floor(step)+1);
     const g=homes[dest]||homes[dest+1];
@@ -73,7 +73,9 @@ export function flight(path,explain,edgeFor,ui,onExit,enabled) {
     prev.disabled=i===0;
     next.textContent=i===end?'Finish':'Next →';
     caption.textContent=(i+1)+' / '+path.length+'   '+path[i].name;
-    detail.textContent=i?path[i-1].name+' · '+explain(edgeFor(path[i-1],path[i]),path[i-1].id):ui.storyline||'Departure · '+path[0].name+' → '+path[end].name;
+    const n=ui.reel?path[i].children[0]:path[i];
+    if(n.role)ui.graph?.trail?.add(n.id);
+    detail.textContent=ui.reel?path[i].date+' · '+n.name+' · '+(n.copy||'First indexed repository').slice(0,90):i?path[i-1].name+' · '+explain(edgeFor(path[i-1],path[i]),path[i-1].id):ui.storyline||'Departure · '+path[0].name+' → '+path[end].name;
     cloud=null;
   }
   function state() {

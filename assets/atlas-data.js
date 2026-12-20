@@ -161,6 +161,8 @@ export function makeAtlas(projects, { owners, repos, activity, snippets, sites, 
   }
   for (const n of nodes) {
     if (n.parent || n.stub || ['Activity','Gist','Fork'].includes(n.kind)) continue;
+    n.traffic=knowledge?.traffic?.[n.id];
+    n.arrived=knowledge?.arrivals?.[1].includes(n.id);
     n.pos=knowledge?.positions?.[n.id];
     n.role = knowledge?.formats?.[n.id] || (
       ['dKosarevsky','npx_card'].includes(n.id)?'Profile':n.id==='anima-dao'?'Creative work':n.id==='animo'?'Design':

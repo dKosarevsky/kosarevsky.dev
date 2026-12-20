@@ -88,6 +88,16 @@ Semantic zoom moves from topics to families, projects and evidence. Zoom out ret
 
 Replay my journey includes creation and latest push months for public GitHub repositories (including forks) and creation and update months for public gists. For original repositories, up to 100 recent default-branch commits add monthly activity counts from the creation month onwards. Playback starts on demand, takes about 40 seconds and pauses offscreen. The slider works with motion disabled. Frames exclude future projects. Successful syncs carry forward monthly additions and removals of automatic pairs for up to 24 months in the published index. Deleted and private endpoints drop out. Before the first observation, links are reconstructed from current evidence. Grouping, handpicked routes and link details are based on the current index. Commit counts cover the sampled history only. Undated items and external activity appear at Present.
 
+### Living Universe 9.0
+
+Compare Ideas and Technology in Parallel. A beam follows the same project across two primary groupings. Select either end to inspect the intersection. Nearby stars with shared topics pull toward one another. Highlight a wormhole for a preview and open its explanation for the actual route, evidence score and overall bridge strength. Scores are ranking heuristics, not probabilities.
+
+My trail remembers visited projects until this page closes or reloads. Director prefers unvisited destinations. Cinematic journey follows chapters dated by the first indexed repository in each field. Replay reconstructs older groupings. New arrivals are compared with the previous public sync and marked for the sync month in UTC. The first sync establishes a baseline.
+
+Try “Music to Fortran within 8 hops” or “From Agent Anvil to Python”. Long walks have an expandable summary. Discovery penalizes the busiest transfer projects measured across Meaning routes. Evidence can legitimately return no path. The build compares reach, short paths, peak transit and reviewed recommendations by mode.
+
+During sync, mutual E5 neighbours can form a new concept when a dense group shares a distinctive phrase. A new family also requires a common owner and package prefix plus overlapping topics. Sampled code yields import chains and file operations. Matching formats, shared implementation patterns and disappearing evidence produce review hints only. No data transfer or runtime dependency is assumed.
+
 ### Living Universe 8.0
 
 Select a galaxy or project and choose Director to generate a tour from that interest. Run it again during a flight to start at the destination. No profile is saved. Ask “How is Agent Anvil related to Agent Architecture?” to highlight a walk. Matching uses local names, synonyms and question patterns. It can miss paraphrases.

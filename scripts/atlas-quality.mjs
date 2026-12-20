@@ -28,7 +28,26 @@ export function rankings(sky) {
   });
 }
 
+// Loss of support can mean a changed sample. Show candidates for review,
+// never infer a deletion or disclose a project that is no longer public.
+export function drift(k,previous){
+  if(!previous?.topics)return [];
+  const active=id=>Object.hasOwn(k.topics,id)&&!k.stubs?.includes(id);
+  const lost=[];
+  for(const [a,b,t] of previous.edges||[])if(active(a)&&active(b)&&
+    !k.edges.some(([u,v,w])=>key(a,b)===key(u,v)&&w===t))lost.push([a,t,b]);
+  for(const kind of ['concepts','tech']){
+    for(const [name,rows] of Object.entries(previous[kind]||{})){
+      const ids=list=>list.map(row=>kind==='tech'?row[0]:row);
+      const live=new Set(ids(k[kind]?.[name]||[]));
+      for(const id of ids(rows))if(active(id)&&!live.has(id))lost.push([id,kind,name]);
+    }
+  }
+  return lost;
+}
+
 export function assess(k,previous) {
+  const lost=drift(k,previous);
   const {sky,bridges,roots,edges,count,concepts}=network(k);
   const tagged=new Set(concepts.flatMap(h=>h.children.map(n=>n.id)));
   const scores=rankings(sky);
@@ -54,6 +73,7 @@ export function assess(k,previous) {
     'False links in negative fixtures '+negatives.filter(p=>pairs.has(p)).length+'/'+negatives.length,
     'Concept coverage '+roots.filter(n=>!n.stub && tagged.has(n.id)).length+'/'+roots.filter(n=>!n.stub).length,
     'Source pairs '+k.edges.filter(e=>!['stack','similar'].includes(e[2])).length+'/'+count,
+    'Lost signals for review '+lost.length+' '+lost.slice(0,8).map(x=>x.map(safe).join(' / ')).join(', '),
     'Stable families (Jaccard ≥ 0.8) '+same+'/'+Object.keys(old).length
   ].join(' · ');
 }
@@ -90,15 +110,30 @@ export function routeAudit(data) {
         }
       }
     }
+    if(intent==='Meaning'){
+      // Store only the busiest transfer points. Never precompute a fixed path.
+      k.traffic=Object.fromEntries(nodes.map(n=>[n.id,Math.round(10*(counts.get(n.id)||0)/Math.max(1,reached))])
+        .filter(([,n])=>n>=2).sort((a,b)=>b[1]-a[1]).slice(0,5));
+      for(const n of nodes)n.traffic=k.traffic[n.id];
+    }
     const top=g.sky.flatMap(h=>destinations(g,h.portals).slice(0,3).map(([t])=>labels.get(key(h.name,t.name))));
     const judged=top.filter(v=>v!=null);
     text.push(intent+' reachable '+reached+'/'+pairs+', ≤4 hops '+short+', peak transit '+Math.max(0,...counts.values())+
       ', editorial matches '+judged.filter(Boolean).length+'/'+judged.length+' of '+top.length+
       (intent==='Evolution'?', chronological '+forward+'/'+dated:intent==='Discovery'?', different from Meaning '+novel:''));
   }
-  const gaps=[];
+  const gaps=[],patterns=[];
+  const features=id=>k.detail?.features?.[id]||{};
+  const implemented=id=>Object.keys(features(id)).filter(n=>features(id)[n][2]==='Implementation');
   for(const [i,a] of nodes.entries())for(const b of nodes.slice(i+1)){
     if(g.edges.some(([x,y])=>x===a.id&&y===b.id||x===b.id&&y===a.id))continue;
+    const left=implemented(a.id),right=implemented(b.id);
+    const common=left.filter(x=>right.includes(x));
+    for(const [u,v,src,dst] of [[a,b,left,right],[b,a,right,left]]){
+      for(const name of src)if(name.startsWith('Write ')&&dst.includes('Read '+name.slice(6)))
+        patterns.push(u.id+' → '+v.id+' / '+name.slice(6));
+    }
+    if(common.length>=2)patterns.push(a.id+' ↔ '+b.id+' / '+common.join(', '));
     const shared=h=>h.children.includes(a)&&h.children.includes(b)&&h.children.length<=6;
     const terms=g.concepts.filter(shared),tools=g.tech.filter(shared);
     if(terms.length>=2||terms.length&&tools.length)
@@ -108,6 +143,7 @@ export function routeAudit(data) {
   text.push('First raw / assisted predictions versus first review '+[1,2].map(i=>
     reviews.filter(([repo,[,label]])=>k.predictions[repo][i]===label).length+'/'+reviews.length).join(', '));
   text.push('README discrepancies '+Object.keys(k.detail?.conflicts||{}).length);
+  text.push('Possible file flows or shared implementation patterns (review only) '+(patterns.slice(0,6).join(', ').replace(/[^\w. →↔,/-]/g,'')||'none'));
   text.push('Candidates for review only '+gaps.sort((a,b)=>b[0]-a[0]).slice(0,8).map(([,a,b])=>(a+' ↔ '+b).replace(/[^\w. ↔/-]/g,'')).join(', '));
   return text.join(' · ');
 }

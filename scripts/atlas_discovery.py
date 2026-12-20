@@ -223,6 +223,57 @@ def phrases(docs, fields, concepts, similarity, aliases=None):
     return additions
 
 
+def semantic_groups(docs,fields,matrix,concepts,systems,origins,auto):
+    """Mutual nearest neighbours in document space. Require repeated, literal
+    label evidence and a second, independent signal for a product family."""
+    stop=STOP|set('agent agents application tool tools model project system first step steps method built using free based users data make software simple python javascript'.split())
+    texts=[' '.join(f)[:720] for f in fields]
+    if len(docs)<3:
+        return
+    neighbors={}
+    for i,row in enumerate(matrix):
+        neighbors[i]=set(sorted((j for j,v in enumerate(row) if j!=i and v>=.68),
+                                key=lambda j:(-row[j],docs[j]['id']))[:4])
+    graph=nx.Graph()
+    for i,near in neighbors.items():
+        for j in sorted(near):
+            if i<j and i in neighbors[j]:
+                graph.add_edge(i,j,weight=float(matrix[i][j]))
+    if not graph.size():
+        return
+    for component in nx.community.louvain_communities(graph,seed=42):
+        if not 3<=len(component)<=8 or nx.density(graph.subgraph(component))<.6:
+            continue
+        ids=sorted(docs[i]['id'] for i in component)
+        phrases=Counter()
+        for i in sorted(component):
+            seen=set()
+            for part in fields[i][:2]:
+                words=part[:280].lower().split()
+                seen.update(' '.join((a,b)) for a,b in zip(words,words[1:])
+                            if a!=b and all(w not in stop and re.fullmatch('[a-z]{4,16}',w) for w in (a,b)))
+            phrases.update(sorted(seen))
+        names=sorted((t for t,n in phrases.items() if n==len(ids)
+                      and sum(t in s for s in texts)==len(ids)),key=lambda s:(-len(s),s))
+        if not names:
+            continue
+        label=names[0].capitalize()
+        if (label not in concepts and len(auto)<8 and
+            not any(set(ids)==set(members) for members in concepts.values())):
+            concepts[label]=auto[label]=ids
+            origins.setdefault(label,{}).update(dict.fromkeys(ids,'e'))
+        # A cluster alone never asserts a dependency. Require one shared
+        # maintainer, two subject signals and a common package namespace.
+        repos=[docs[i].get('repo','').lower().split('/') for i in sorted(component)]
+        if (not all(len(r)==2 for r in repos) or
+            any(set(ids)&set(x) for x in systems.values())):
+            continue
+        namespaces={(owner,re.split('[-_]',slug)[0]) for owner,slug in repos}
+        if len(namespaces)==1 and len(next(iter(namespaces))[1])>=4 and sum(
+                set(ids)<=set(x) and len(x)<=8 for x in concepts.values())>=2:
+            systems.setdefault(label+' network',ids)
+
+
 def families(concepts, systems, edges):
     """A new thematic cluster needs a shared name and an independent second signal."""
     assigned={n for group in systems.values() for n in group}
