@@ -37,13 +37,15 @@ await build({
 });
 // One content revision keeps HTML and the complete lazy module graph in sync.
 const hash = createHash("sha256");
-for (const name of ["app.js", "projects.js", "multiverse.js", "multiverse-scene.js", "style.css", "hero/multiverse-poster.webp"]) {
+for (const name of ["app.js", "projects.js", "atlas.js", "atlas-data.js", "atlas-index.js", "atlas-view.js", "multiverse.js", "multiverse-scene.js", "style.css", "hero/multiverse-poster.webp"]) {
   hash.update(name + "\0").update(await readFile(path.join(output, "assets", name)));
 }
 const revision = hash.digest("hex").slice(0, 12);
 const versionedReferences = {
   "index.html": ["./assets/app.js", "./assets/style.css", "./assets/hero/multiverse-poster.webp"],
-  "assets/app.js": ["./projects.js", "./multiverse.js"],
+  "assets/app.js": ["./projects.js", "./multiverse.js", "./atlas.js"],
+  "assets/atlas.js": ["./atlas-data.js", "./atlas-view.js"],
+  "assets/atlas-data.js": ["./atlas-index.js"],
   "assets/multiverse.js": ["./multiverse-scene.js"],
 };
 for (const [file, references] of Object.entries(versionedReferences)) {

@@ -64,6 +64,16 @@ Candidates are not added automatically. Installation, complete game playthroughs
 
 Recheck the current state, public access and destination before adding it to the active collection.
 
+## Project atlas
+
+The About map is a separate, searchable index. The selected-work filters stay curated. The atlas groups projects by topic and keeps a project’s site, package and public code together. A fork is marked as a fork. Related-work paths are editorial connections, not claims of software dependencies.
+
+The 2026-12-20 snapshot covers all public repositories in dKosarevsky, agent-axiom and Absolentia, including 19 forks, plus four public gists. External activity is a separate branch for GitHub commit and pull request author matches. It includes inherited commit histories. Administrative access to other organizations and student repositories does not establish authorship. The contribution branch also links to live public issue and pull request searches.
+
+To refresh, compare the paginated GitHub public user repository and gist lists with assets/atlas-index.js. Review visibility, ownership, fork flags and site URLs before updating. For external activity, union repository names from public commit and PR searches for author dKosarevsky, excluding the three primary owners. Review the topic mapping and links in assets/atlas-data.js and the inventory checks in scripts/check.mjs. The browser only loads the local snapshot.
+
+The Cloudflare zone review covered 35 records, with 14 project subdomains including the reliability Worker. The www alias resolves to the portfolio. Mail and validation records are not projects. Recheck public page titles and HTTPS destinations when refreshing. Keep DNS values, credentials and private repository names out of the browser data. Axiom Spacetime links only to the public website code. The solver stays private.
+
 ## Earlier experiments
 
 These projects have moved out of the main collection and into the earlier-work section:

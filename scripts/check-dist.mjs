@@ -13,6 +13,8 @@ const cacheEdges = new Set([
   'index.html:assets/app.js', 'index.html:assets/style.css',
   'index.html:assets/hero/multiverse-poster.webp',
   'assets/app.js:assets/projects.js', 'assets/app.js:assets/multiverse.js',
+  'assets/app.js:assets/atlas.js', 'assets/atlas.js:assets/atlas-data.js',
+  'assets/atlas.js:assets/atlas-view.js', 'assets/atlas-data.js:assets/atlas-index.js',
   'assets/multiverse.js:assets/multiverse-scene.js',
 ]);
 const checkedCacheEdges = new Set();
@@ -126,6 +128,10 @@ const bytes = (await stat(path.join(root, 'index.html'))).size + (await Promise.
   .filter(file => file.startsWith(path.join(root, 'assets') + path.sep))
   .map(async file => (await stat(file)).size))).reduce((sum, size) => sum + size, 0);
 const sceneGzipBytes = gzipSync(await readFile(scenePath)).length;
+const atlasBytes = (await Promise.all(files.filter(file => /\/atlas(?:-\w+)?\.js$/.test(file))
+  .map(async file => gzipSync(await readFile(file)).length))).reduce((a,b) => a+b,0);
+assert.ok(atlasBytes > 0 && atlasBytes < 20*1024, 'Check the lazy atlas bundle size');
+console.log(`Project atlas scripts and data: ${(atlasBytes/1024).toFixed(1)} KiB gzip.`);
 assert.ok(bytes <= 1_500_000, `Built HTML + assets exceeds 1,500,000 bytes: ${bytes}`);
 assert.ok(sceneGzipBytes <= 220 * 1024, `Scene exceeds 220 KiB gzip: ${sceneGzipBytes}`);
 console.log(`PASS: dist/ contains public files, complete local references and a local scene module exporting createNode.`);
