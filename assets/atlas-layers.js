@@ -5,39 +5,47 @@ const facet={d:'Domain',c:'Concept',a:'Algorithm',r:'Architecture',p:'Protocol',
   v:'Activity',b:'Artifact',m:'Mechanic',t:'Technology'};
 
 export function project(graph,layer,group) {
-  if (!layer) return group(graph);
+  if (!layer || layer==='Lens') return group(graph);
   if(layer==='Parallel'){
-    // One real project at each end of every beam. No artificial graph edges.
-    const sides=['Ideas','Technology'].map(name=>project(graph,name,group).sky);
+    const sides=['Ideas','Technology','Evolution'].map(name=>project(graph,name,group).sky);
     const sky=sides.flat();
-    for(const [i,side] of sides.entries())for(const h of side){
+    const lines=new Map();
+    sides.forEach((side,i)=>side.forEach(h=>{
       h.portals=[];
-      h.clusters=sides[1-i].map(b=>({...b,children:h.children.filter(n=>b.children.includes(n)),clusters:null,portals:null})).filter(b=>b.children.length);
-    }
+      h.clusters=sky.filter(g=>!side.includes(g)).map(g=>({...g,children:h.children.filter(n=>g.children.includes(n)),clusters:null,portals:null})).filter(g=>g.children.length);
+      for(const n of h.children){
+        if(!i)lines.set(n,[]);
+        lines.get(n).push(h);
+      }
+    }));
     return {...graph,sky,layer,bridges:[],dual(c,w,h,t,hot,hits,light){
-      const points=new Map();
       c.save();c.font='12px system-ui';c.textBaseline='middle';
-      for(const [i,side] of sides.entries()){
-        const x=w*(i?.67:.33),dy=(h-102)/side.length;
-        c.textAlign=i?'left':'right';
+      sides.forEach((side,i)=>{
+        const x=w*[.29,.5,.83][i],dy=(h-98)/side.length;
         for(const [j,g] of side.entries()){
-          const y=43+(j+.5)*dy,r=dy*.8;
-          hits.push({x,y,g,r:Math.min(18,r),top:y-10,left:i?x:0,width:x> w/2?w-x:x});
-          c.fillStyle=g===hot?'white':g.color;
-          c.fillText(g.name,x+(i?12:-12),y,w*.31-12);
-          light(x,y,16,g.color,.9);
-          for(const [k,n] of g.children.entries()){
-            const v=y+r*((k+.5)/g.children.length-.5);
-            if(!i){points.set(n,[x,v,g]);continue;}
-            const [a,b,from]=points.get(n),on=g===hot||from===hot;
-            c.strokeStyle=from.color+(on?'ea':hot?'0a':'48');
-            c.beginPath();c.moveTo(a,b);c.bezierCurveTo(w/2,b,w/2,v,x,v);c.stroke();
-            if(on||!hot){
-              const u=(t*.18+k*.23+j*.18)%1;
-              light(a+(x-a)*u,b+(v-b)*u*u*(3-2*u),on?8:4,n.color||from.color);
-            }
-          }
+          const y=40+(j+.5)*dy;
+          g.dot=[x,y,dy*.71];
+          hits.push({x,y,g,r:12,top:y-10,left:i===2?x-8:i?x-w*.13:0,width:w*[.31,.26,.19][i]});
         }
+      });
+      for(const [n,row] of lines){
+        const on=row.includes(hot);
+        for(let i=1;i<row.length;i++){
+          const pos=g=>g.dot[1]+g.dot[2]*((g.children.indexOf(n)+.5)/g.children.length-.5);
+          const a=row[i-1].dot[0],x=row[i].dot[0],b=pos(row[i-1]),v=pos(row[i]);
+          c.strokeStyle=row[0].color+(on?'fa':hot?'09':'45');
+          c.beginPath();c.moveTo(a,b);c.bezierCurveTo((a+x)/2,b,(a+x)/2,v,x,v);c.stroke();
+          const u=(t*.35+row[0].children.indexOf(n)*.21)%2-i+1;
+          if(u>=0&&u<1&&(on||!hot))light(a+(x-a)*u,b+(v-b)*u*u*(3-2*u),on?8:4,row[0].color);
+        }
+      }
+      for(const {g,x,y,left,width} of hits){
+        const mid=x===w/2;
+        c.textAlign=mid?'center':x>w/2?'left':'right';
+        if(mid){c.fillStyle='#090f1bf5';c.fillRect(left,y-10,width,20);}
+        else light(x,y,15,g.color,.9);
+        c.fillStyle=g===hot?'white':g.color;
+        c.fillText(g.name,x+(mid?0:x>w/2?9:-9),y,width-(mid?0:18));
       }
       c.restore();
     }};
@@ -217,6 +225,8 @@ export async function evolution({cite,sources,origin},box,graph,hub,el,row,selec
   play.onclick=()=>animate(()=>{
     buttons.forEach((b,j)=>b.classList.toggle('atlas-lit',i===j));
     select(ordered[i]);
+    for(let j=0;j<ordered.length;j++)buttons[j].style.borderLeft=j<=i?'2px solid '+hub.color:'';
+    buttons[i].scrollIntoView({block:'nearest',behavior:'instant'});
     play.textContent=(i+1)+' / '+ordered.length+' · '+ordered[i].name+' →';
     i=(i+1)%ordered.length;
     return i!==0 && box.open;
@@ -303,7 +313,7 @@ export function compare(list,graph,month,months,slice,el) {
 
 export function legend(graph,el,list) {
   const text={
-    Parallel:'Ideas on the left, technologies on the right. Select a group to see the projects behind each beam.',
+    Parallel:'Ideas → stack → creation year. Select a label to see the same projects across all three views.',
     Ideas:'Each star joins its first matching field. Arcs follow shared ideas.',
     Research:'Research themes and their applications. Select a group to inspect the evidence.',
     Evolution:'Creation years · choose a month or compare two. Earlier groupings are reconstructed.'+(graph.peak?' The green orbit marks the most active cohort by star brightness · '+graph.peak+'.':''),
@@ -350,7 +360,12 @@ export function parallel(graph,ids,tools){
     const overlap=p=>p.slice(1,-1).filter(v=>ids.includes(v)).length/(p.length-1);
     extra.sort((a,b)=>overlap(a)-overlap(b));
   }
-  return [ids,...extra.slice(0,3)];
+  const short=tools.shortest(edges,start,end);
+  if(short.length && short.length<best.length && (!timed||tools.chronological(edges.clock,short)))extra.unshift(short);
+  const paths=[ids,...new Map(extra.filter(p=>key(p)!==key(ids)).map(p=>[key(p),p])).values()].slice(0,4);
+  paths.label=p=>(p.length===short.length?'Shortest':key(p)===key(best)?graph.intent||'Meaning':'Alternate route')+
+    ' · '+(p.length-1)+' hops'+(p.some(id=>edges.fallback?.has(id))?' · technical shortcut':'');
+  return paths;
 }
 
 export function forks(select,paths,graph,go) {
@@ -526,6 +541,6 @@ export function system({graph,n,el,list,nav,view,tools,row,choose,close}) {
   return {zoom(inward,hot){
     if(!inward)return up();
     if(stack.at(-1)?.file)code.querySelector('button')?.click();
-    else (hot?.visit?hot:page[0])?.visit();
+    else (hot?.visit?hot:page.find(p=>p.track===2)||page[0])?.visit();
   }};
 }

@@ -1,10 +1,7 @@
-import {readFileSync} from 'node:fs';
+import {judgment} from './atlas-feedback.mjs';
 import {network} from './atlas-web.mjs';
 
-// Frozen v5 and v6 relevance judgments. Unreviewed destinations stay outside the metric.
-const review=JSON.parse(readFileSync(new URL('./atlas-reviewed.json',import.meta.url),'utf8'));
 const key=(a,b)=>[a,b].sort().join('|');
-const labels=new Map(review.map(([a,b,y])=>[key(a,b),y]));
 const overlap=(old,ids)=>ids.filter(id=>old.includes(id)).length/new Set([...ids,...old]).size;
 
 export function stabilize(previous,k) {
@@ -21,7 +18,7 @@ export function stabilize(previous,k) {
 export function rankings(sky) {
   return [3,5].map(n=>{
     const eligible=sky.filter(h=>h.portals.length>=n);
-    const top=eligible.map(h=>h.portals.slice(0,n).map(([p])=>labels.get(key(h.name,p.name))));
+    const top=eligible.map(h=>h.portals.slice(0,n).map(([p,choices])=>judgment(h.name,p.name,choices?.[0])));
     const complete=top.filter(row=>row.every(y=>y!=null));
     return {n,hits:complete.flat().filter(Boolean).length,slots:n*complete.length,
       judged:top.flat().filter(y=>y!=null).length,total:n*top.length};
@@ -52,7 +49,8 @@ export function assess(k,previous) {
   const tagged=new Set(concepts.flatMap(h=>h.children.map(n=>n.id)));
   const scores=rankings(sky);
   const before=previous?.topics && previous?.tech && previous?.edges?rankings(network(previous).sky):[];
-  const unseen=bridges.filter(([a,b])=>!labels.has(key(a.name,b.name)));
+  const isReviewed=(a,b)=>judgment(a.name,b.name,a.portals.find(([t])=>t===b)[1][0])!=null;
+  const unseen=bridges.filter(([a,b])=>!isReviewed(a,b));
   const weak=roots.filter(n=>!n.stub && !edges.some(([a,b,t])=>t!=='tech' && t!=='concept' && (a===n.id||b===n.id)) &&
     concepts.filter(h=>h.children.includes(n) && h.children.length<8 && !['t','f'].includes(h.facet)).length<2);
   const broad=concepts.filter(h=>h.children.length>=Math.max(6,Math.ceil(tagged.size*.08)));
@@ -62,7 +60,7 @@ export function assess(k,previous) {
   const positives=['agent-anvil|agent-arch','agent-anvil|albu-mcp','aif|aif-core','AnimaDao|animadao-action'];
   const negatives=['AnimaDao|anima-dao','agent-alibi|streamsplit','agent-anvil|animo','aximo|blackhole','agent-arch|music-fest'];
   const pairs=new Set(edges.slice(0,count).map(([a,b])=>key(a,b)));
-  const reviewed=bridges.filter(([a,b])=>labels.has(key(a.name,b.name))).length;
+  const reviewed=bridges.filter(([a,b])=>isReviewed(a,b)).length;
   return ['Reviewed destinations '+reviewed+'/'+bridges.length,...scores.map(s=>'P@'+s.n+' '+s.hits+'/'+s.slots),
     'Prior snapshot (current rules) '+before.map(s=>s.hits+'/'+s.slots).join(', '),
     'Judged slots @3/@5 '+scores.map(s=>s.judged+'/'+s.total).join(', '),
@@ -88,17 +86,19 @@ import {ranked,routesFrom,chronological,destinations} from '../assets/atlas-expl
 export function routeAudit(data) {
   const k=data.knowledge,g=galaxies(snapshot(makeAtlas(projects,data),null,k));
   const nodes=g.roots.filter(n=>n.role),text=[],baseline=new Map();
+  const technical=new Set(ranked({...g,intent:'Meaning'}).fallback);
   const pairs=nodes.length*(nodes.length-1);
   for(const intent of ['Meaning','Evidence','Engineering','Evolution','Discovery']){
     g.intent=intent;
     const edges=ranked(g),counts=new Map();
-    let reached=0,dated=0,forward=0,novel=0,short=0;
+    let weak=0,reached=0,dated=0,forward=0,novel=0,short=0;
     for(const x of nodes){
       const walks=routesFrom(edges,x.id);
       for(const y of nodes){
         const path=walks.get(y.id);
         if(x===y||!path)continue;
         reached++;
+        if(path.some(id=>technical.has(id)))weak++;
         if(path.length<=5)short++;
         const pair=x.id+'|'+y.id;
         if(intent==='Meaning')baseline.set(pair,path.join('|'));
@@ -116,23 +116,19 @@ export function routeAudit(data) {
         .filter(([,n])=>n>=2).sort((a,b)=>b[1]-a[1]).slice(0,5));
       for(const n of nodes)n.traffic=k.traffic[n.id];
     }
-    const top=g.sky.flatMap(h=>destinations(g,h.portals).slice(0,3).map(([t])=>labels.get(key(h.name,t.name))));
+    const top=g.sky.flatMap(h=>destinations(g,h.portals).slice(0,3).map(([t,[reason]])=>judgment(h.name,t.name,reason)));
     const judged=top.filter(v=>v!=null);
-    text.push(intent+' reachable '+reached+'/'+pairs+', ≤4 hops '+short+', peak transit '+Math.max(0,...counts.values())+
+    text.push(intent+' reachable '+reached+'/'+pairs+', ≤4 hops '+short+', technical detours '+weak+', peak transit '+Math.max(0,...counts.values())+
       ', editorial matches '+judged.filter(Boolean).length+'/'+judged.length+' of '+top.length+
       (intent==='Evolution'?', chronological '+forward+'/'+dated:intent==='Discovery'?', different from Meaning '+novel:''));
   }
-  const gaps=[],patterns=[];
+  const gaps=[],patterns=(k.detail?.flows||[]).map(([a,b,label])=>a+' → '+b+' / '+label);
   const features=id=>k.detail?.features?.[id]||{};
   const implemented=id=>Object.keys(features(id)).filter(n=>features(id)[n][2]==='Implementation');
   for(const [i,a] of nodes.entries())for(const b of nodes.slice(i+1)){
     if(g.edges.some(([x,y])=>x===a.id&&y===b.id||x===b.id&&y===a.id))continue;
     const left=implemented(a.id),right=implemented(b.id);
     const common=left.filter(x=>right.includes(x));
-    for(const [u,v,src,dst] of [[a,b,left,right],[b,a,right,left]]){
-      for(const name of src)if(name.startsWith('Write ')&&dst.includes('Read '+name.slice(6)))
-        patterns.push(u.id+' → '+v.id+' / '+name.slice(6));
-    }
     if(common.length>=2)patterns.push(a.id+' ↔ '+b.id+' / '+common.join(', '));
     const shared=h=>h.children.includes(a)&&h.children.includes(b)&&h.children.length<=6;
     const terms=g.concepts.filter(shared),tools=g.tech.filter(shared);

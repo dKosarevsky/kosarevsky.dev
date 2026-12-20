@@ -75,7 +75,8 @@ export function flight(path,explain,edgeFor,ui,onExit,enabled) {
     caption.textContent=(i+1)+' / '+path.length+'   '+path[i].name;
     const n=ui.reel?path[i].children[0]:path[i];
     if(n.role)ui.graph?.trail?.add(n.id);
-    detail.textContent=ui.reel?path[i].date+' · '+n.name+' · '+(n.copy||'First indexed repository').slice(0,90):i?path[i-1].name+' · '+explain(edgeFor(path[i-1],path[i]),path[i-1].id):ui.storyline||'Departure · '+path[0].name+' → '+path[end].name;
+    const directing=ui.storyline?.startsWith('Director');
+    detail.textContent=ui.reel?path[i].date+' · '+n.name+' · '+(n.copy||'First indexed repository').slice(0,90):i?(directing?(i===end?'Arrival':i*2<end?'Origin':'Crossing')+' · ':'')+path[i-1].name+' · '+explain(edgeFor(path[i-1],path[i]),path[i-1].id)+(directing&&n.copy?' · '+n.copy.slice(0,94):''):ui.storyline||'Departure · '+path[0].name+' → '+path[end].name;
     cloud=null;
   }
   function state() {

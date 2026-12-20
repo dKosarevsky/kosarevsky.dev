@@ -46,7 +46,7 @@ export function galaxies(graph,month) {
   }
   // Keep the strongest concrete path per reason, including both directions.
   const bridges=new Map();
-  function connect(a,b,label,score,via,tier=0) {
+  function connect(a,b,label,score,via,tier=0,type) {
     let x=homes.get(a),y=homes.get(b);
     if (!x || !y || x===y) return;
     if (x.id>y.id) { [x,y]=[y,x]; [a,b]=[b,a]; }
@@ -58,13 +58,13 @@ export function galaxies(graph,month) {
     if (via==='Concept:Agent environments' && covers('Agent evaluation') && covers('Agent games')) tier=0;
     const path=via?[a,via,b]:[a,b], prior=choices.get(label);
     if (!prior || score>prior.score || score===prior.score && path.join()<prior.path.join()) {
-      choices.set(label,{label,path,score,tier});
+      choices.set(label,{label,path,score,tier,type});
     }
   }
   const rank=new Map();
   for (const [a,b,kind,weight] of graph.edges) {
     if (kind==='concept') rank.set(a+'|'+b,weight);
-    else if (kind!=='tech') connect(a,b,graph.byId.get(a).name+' ↔ '+graph.byId.get(b).name,weight);
+    else if (kind!=='tech') connect(a,b,graph.byId.get(a).name+' ↔ '+graph.byId.get(b).name,weight,null,0,kind);
   }
   for (const c of graph.concepts) {
     // One best-supported representative per home avoids quadratic work within a galaxy.
@@ -231,6 +231,15 @@ export function createSky(canvas,select) {
       if(moving)request();
       return;
     }
+    if(graph.trail?.size>1){
+      ctx.save();ctx.strokeStyle='#c8ff6490';ctx.lineWidth=2;
+      ctx.setLineDash([2,6]);ctx.lineDashOffset=-t*9;ctx.beginPath();
+      for(const id of graph.trail){
+        const p=positions.get(sky.find(g=>g.children.some(n=>n.id===id)));
+        if(p)ctx.lineTo(p.x,p.y);
+      }
+      ctx.stroke();ctx.restore();
+    }
     for (const [a,b,,,strength,key,tier] of bridges) {
       const dim=!graph.all && (tier===2 || tier===1 && hot!==a && hot!==b);
       if(dim && !graph.lanes?.has(key))continue;
@@ -242,7 +251,15 @@ export function createSky(canvas,select) {
       ctx.strokeStyle=dim?'#a4d7f480':fresh?'#eaffbd':a.color+(active?'c0':hot?'09':strength>.8?'70':strength>=.64?'42':'27');
       let mx=(p.x+q.x)*.5+(p.y-q.y)*.14,my=(p.y+q.y)*.5+(q.x-p.x)*.14;
       if (lens) [mx,my]=bend(mx,my);
-      if (active || !hot && strength>.5) {
+      if(active || !hot && strength>.5) {
+        // Depth-separated strands follow the same real arc.
+        ctx.save();
+        for(let i=-1;i<=1;i+=2){
+          const d=i*(6+7*noise(q.key))*(1+.35*Math.sin(t+p.key));
+          ctx.strokeStyle=a.color+(active?'55':'1d');ctx.lineWidth=.8;
+          ctx.beginPath();ctx.moveTo(p.x,p.y);ctx.quadraticCurveTo(mx+d,my-d,q.x,q.y);ctx.stroke();
+        }
+        ctx.restore();
         ctx.save();ctx.lineWidth=active?9:5;ctx.globalAlpha=.10;
         ctx.beginPath();ctx.moveTo(p.x,p.y);ctx.quadraticCurveTo(mx,my,q.x,q.y);ctx.stroke();ctx.restore();
       }
@@ -326,6 +343,7 @@ export function createSky(canvas,select) {
       ctx.fillStyle=hot===g?'#fff':g.color;ctx.fillText(g.name,left+width/2,top+10.5,width-9);
       hits.push({g,x,y,r,left,width,top});
     }
+    graph.optic?.(ctx,positions,hot,t,light,layers,w,h);
     if (moving) request();
   }
   function resize() {
@@ -357,19 +375,20 @@ export function createSky(canvas,select) {
       turn=drag.turn+x*.012; pitch=clamp(drag.pitch+y*.012,-1,1);
       hot=null;
     } else {
-      hot=pick(e);
-      hint.textContent=hot?hot.name+' · '+(graph.dual?hot.children.length+' stars':hot.portals.length+' wormholes'):graph.dual?'Ideas  ↔  Technology':'Drag to orbit · Select a galaxy';
+      hot=graph.inside?.(e.offsetX,e.offsetY)?null:pick(e);
+      hint.textContent=hot?hot.name+' · '+(graph.dual?hot.children.length+' stars':hot.portals.length+' wormholes'):graph.dual?'Ideas → Stack → Year':'Drag to orbit · Select a galaxy';
     }
     canvas.style.cursor=hot?'pointer':'grab';request();
   };
   canvas.onpointerup=e=>{
     if (drag?.id!==e.pointerId) return;
     const g=!drag.moved && pick(e);
+    if(!drag.moved&&graph.inside?.(e.offsetX,e.offsetY)){drag=null;graph.gate();return;}
     drag=null;
     if (g) select(g);
   };
   canvas.onpointercancel=()=>drag=null;
-  canvas.onpointerleave=()=>{hot=null;hint.textContent='Drag to orbit · Select a galaxy';request();};
+  canvas.onpointerleave=()=>{hot=null;hint.textContent=graph.dual?'Ideas → Stack → Year':'Drag to orbit · Select a galaxy';request();};
   canvas.onwheel=e=>{
     if (!flight && !e.ctrlKey && e.deltaY<0 && document.activeElement===canvas && hot) {
       e.preventDefault();select(hot);
@@ -394,7 +413,7 @@ export function createSky(canvas,select) {
         previous=new Map();
       }
       graph=next;flight=trip;canvas.hidden=false;hot=drag=null;
-      hint.textContent=trip?'Flight in progress':graph.dual?'Ideas  ↔  Technology':'Drag to orbit · Select a galaxy';
+      hint.textContent=trip?'Flight in progress':graph.dual?'Ideas → Stack → Year':'Drag to orbit · Select a galaxy';
       resize();
     },
     hide(){canvas.hidden=true;flight=null;},

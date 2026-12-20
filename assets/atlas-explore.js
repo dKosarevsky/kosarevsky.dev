@@ -15,6 +15,7 @@ export function ranked(graph,edges=graph.edges,local=false) {
   if(mode==='Discovery') for(const [a,b,t] of edges) if(t!=='tech')
     for(const id of [a,b])degree.set(id,(degree.get(id)||0)+1);
   if(mode==='Evolution')out.clock=graph.byId;
+  if(!local && ['Meaning','Discovery'].includes(mode))out.fallback=new Set();
   for(const edge of edges) {
     const [a,b,kind]=edge;
     const concept=kind==='concept',tech=kind==='tech';
@@ -26,6 +27,8 @@ export function ranked(graph,edges=graph.edges,local=false) {
     const broad=edge.frequency>=7;
     const technical=concept && (['t','p','f'].includes(edge.facet) ||
       /Web applications|Web APIs|Service deployment|Rust & Python/.test(y.name));
+    if(concept && /^(Databases|Web APIs|Service deployment|Web applications)$/.test(y.name))
+      out.fallback?.add(b);
     let value=cost(edge);
     if (engineering) {
       if(tech) value=30+Math.min(230,edge.frequency*6);
@@ -97,9 +100,19 @@ export function routesFrom(edges,start,since='') {
   return paths;
   }
   const result=walk(false);
+  // Prefer a subject path if the technical shortcut only saves a few hops.
+  if(edges.fallback?.size && !edges.fallback.has(start)){
+    const thematic=routesFrom(edges.filter(e=>!edges.fallback.has(e[1])),start);
+    for(const [id,p] of thematic)
+      if(p.length<=result.get(id).length+3)result.set(id,p);
+  }
   if(clock && (clock.get(start)?.hub||clock.get(start)?.dates?.[0]))
     for(const [id,path] of walk(true))result.set(id,path);
   return result;
+}
+
+export function shortest(edges,a,b){
+  return route(edges.map(e=>Object.assign([...e],{forward:1,backward:1})),a,b);
 }
 
 export function route(edges,start,end) {
@@ -147,7 +160,8 @@ export function unexpected(graph,index,origin,ai=false) {
       const diversity=new Set(path.map(id=>byId.get(id).group)).size;
       const proven=path.slice(1).filter((id,i)=>edges.slice(0,graph.count).some(([a,b,k])=>
         !['similar','domain','stack'].includes(k) && (a===path[i]&&b===id || b===path[i]&&a===id))).length;
-      const score=proven*4+diversity*2 + (end.preview ? 3 : end.copy ? 2 : 0) - Math.abs(path.length-5);
+      const variety=[...first.id+'|'+end.id].reduce((n,c)=>Math.imul(n^c.charCodeAt(0),16777619),i+1)>>>0;
+      const score=proven*2+diversity*2 + variety%11 - Math.abs(path.length-5);
       const seen=graph.trail;
       choices.push({path,score:score-(seen?path.slice(1).reduce((s,id)=>s+(seen.has(id)?id===end.id?80:3:0),0):0)});
     }
@@ -178,7 +192,7 @@ export function validWalk(edges,ids) {
 }
 
 let citations;
-export async function why(panel,edge,byId,el) {
+export async function why(panel,edge,byId,el,explain) {
   let data;
   const [from,to,type]=edge;
   if (edge.digest && !['domain','similar','archived'].includes(type)) {
@@ -200,15 +214,8 @@ export async function why(panel,edge,byId,el) {
   let last;
   for (const [a,b,kind,weight,detail,line,left,right] of [edge,...edge.proofs||[]]) {
     const x=byId.get(a).name, y=byId.get(b).name;
-    const verb={
-      case:'studies a case from',documents:'documents',method:'shares a method with',verifies:'verifies',experiment:'experiments with',evaluates:'evaluates', demonstrates:'demonstrates', competes:'competes with', 'shares-domain':'shares a domain with',
-      teaches:'teaches',explores:'explores',archived:'had a recorded connection to',
-      depends:'declares a dependency on',optional:'can use an optional component from',
-      imports:'imports code from',ref:'links to',uses:'uses',complements:'complements',
-      evolved:'evolved from',extends:'extends',documented:'is documented in',
-      implements:'implements',part:'is part of',inspired:'draws inspiration from',
-    }[kind];
-    const reason=kind==='inspired' && detail?.includes('/case-studies/')?'A case in '+x+' draws on an example from '+y:verb ? x+' '+verb+' '+y :
+    const verb=!['domain','similar','stack','course','tech','concept'].includes(kind);
+    const reason=kind==='inspired' && detail?.includes('/case-studies/')?'A case in '+x+' draws on an example from '+y:verb ? x+' · '+explain([a,b,kind],a)+' · '+y :
       kind==='stack' ? 'Both projects list '+detail+' as a dependency' :
       kind==='domain' ? 'I paired these projects around a shared idea — '+detail :
       kind==='tech' ? x+' · '+y :
@@ -309,7 +316,7 @@ export function ask(graph,q) {
       const limit=q.match(/\b(\d+)\s*(?:steps?|hops?|links?)\b/);
       let walk=route(paths,...ends);
       if(limit && walk.length>+limit[1]+1){
-        const short=route(paths.map(e=>Object.assign([...e],{forward:1,backward:1})),...ends);
+        const short=shortest(paths,...ends);
         if(short.length>+limit[1]+1)return {walk:[],items:[],note:'Shortest path here · '+(short.length-1)+' hops. Raise the limit.'};
         walk=short;
       }

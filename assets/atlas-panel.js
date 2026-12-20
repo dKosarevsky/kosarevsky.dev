@@ -28,7 +28,7 @@ export function initPanel(host, all, motion, {groups,slice,explain,sky,months}) 
   const canvas=$('.atlas-closeup');
   const view=drawAtlas(canvas,overview,choose,back,related,explain,semanticZoom);
   const box=$('.atlas-flight');
-  let trip,pulse,storyline,fx,layer='',allLinks=false,orbit,flights;
+  let trip,pulse,storyline,fx,optics,layer='',allLinks=false,orbit,flights;
   const intent=$('[data-intent]');
   const routesFor=()=>tools.ranked(graph);
   const find=(a,b)=>tools.route(routesFor(),a,b);
@@ -154,7 +154,7 @@ export function initPanel(host, all, motion, {groups,slice,explain,sky,months}) 
     const box=el('details','','atlas-why');
     box.append(el('summary','Why connected?'+(edge.both?' ↔':'')));
     box.ontoggle=()=>{
-      if (box.open && box.childElementCount===1) explore(({why})=>why(box,edge,byId,el));
+      if (box.open && box.childElementCount===1) explore(({why})=>why(box,edge,byId,el,explain));
     };
     target.append(box);
   }
@@ -192,8 +192,9 @@ export function initPanel(host, all, motion, {groups,slice,explain,sky,months}) 
       explore(()=>effects(({parallel})=>{
         flights ||= parallel(graph,ids,tools);
         if(graph.intent==='Evolution')options.append(el('p',tools.chronological(byId,ids)?'In creation order · influence unknown':'Thematic detour · dates missing or out of order','atlas-note'));
+        if(flights.label)options.append(el('p',flights.label(ids),'atlas-note'));
         for(const other of flights.slice(1)){
-          const btn=el('button','Alternate route · '+(other.slice(1,-1).map(id=>byId.get(id).name).join(' → ')||'Direct link'),'atlas-more');
+          const btn=el('button',flights.label(other)+' · '+(other.slice(1,-1).map(id=>byId.get(id).name).join(' → ')||'Direct link'),'atlas-more');
           btn.onclick=()=>trace(other);
           options.append(btn);
         }
@@ -243,7 +244,7 @@ export function initPanel(host, all, motion, {groups,slice,explain,sky,months}) 
       signal.textContent=month ? (chapter?chapter.name+' · ':'')+ (born.length ? 'New group · '+born.map(h=>h.name).join(' / ') :
         active[0][1] ? 'Most active · '+active[0][0]+' · '+active[0][1]+' commits' : 'GitHub history · '+month)
         : arrival && branch?.name===arrival.system ? arrival.name+' / '+arrival.system :
-        openSky() && graph.dual?'Each beam follows one project. Pick a group.':openSky()?'Each bright star is a project. Select a galaxy.':'Select a star or zoom into a group';
+        openSky() && layer==='Lens'?'Select a crossing in the list or focus a galaxy.':openSky() && graph.dual?'Each beam follows one project. Pick a group.':openSky()?'Each bright star is a project. Select a galaxy.':'Select a star or zoom into a group';
     }
     if (month && graph.since && month>=graph.since) {
       const delta=graph.changes.filter(r=>r[0]===month);
@@ -258,7 +259,7 @@ export function initPanel(host, all, motion, {groups,slice,explain,sky,months}) 
       b.onclick = back;
       nav.append(b);
     }
-    const title = el('span',selected ? selected.role || selected.kind : matches ? matches.length+' results' : branch?.name || ({sky:(layer||'Universe 9.0')+' · '+graph.sky.length+(layer?' groups':' galaxies'),story:'My story',tech:'Technology',topics:'Explore by topic',concepts:'Shared ideas',systems:'Explore ecosystems'})[mode]);
+    const title = el('span',selected ? selected.role || selected.kind : matches ? matches.length+' results' : branch?.name || ({sky:(layer||'Universe 10.0')+' · '+graph.sky.length+(layer?' groups':' galaxies'),story:'My story',tech:'Technology',topics:'Explore by topic',concepts:'Shared ideas',systems:'Explore ecosystems'})[mode]);
     title.setAttribute('role','status');
     nav.append(title);
     if (tracing) {
@@ -330,6 +331,7 @@ export function initPanel(host, all, motion, {groups,slice,explain,sky,months}) 
       list.append(all);
     } else {
       if (openSky() && layer) {
+        if(layer==='Lens')optics.lens(graph,list,el,sky,journey,tools,explain);
         fx.legend(graph,el,list);
         if (layer==='Evolution') fx.compare(list,graph,month,months,slice,el);
       }
@@ -660,7 +662,14 @@ export function initPanel(host, all, motion, {groups,slice,explain,sky,months}) 
     if (!timer || !month) stop();
   }
   for (const b of host.querySelectorAll('[data-layer]')) b.onclick=()=>effects(()=>{
-    stop(); layer=b.dataset.layer; mode='sky'; seek();
+    const show=()=>{stop();layer=b.dataset.layer;mode='sky';seek();};
+    if(b.dataset.layer==='Lens')return explore(async()=>{
+      const id=serial;
+      try{optics ||= await import('./observatory.js');}
+      catch{signal.textContent='Lens unavailable. Try again.';return;}
+      if(id===serial)show();
+    });
+    show();
   });
   function recent(){
     matches=roots.filter(n=>n.arrived);

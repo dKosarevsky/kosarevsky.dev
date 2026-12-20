@@ -441,3 +441,26 @@ class IntelligenceTest(unittest.TestCase):
         self.assertEqual(links,[['main.py',1,'parser.py'],['parser.py',1,'store.py']])
         self.assertEqual(ops,{'Read PARQUET':['store.py',2,'Implementation'],
                               'Write CSV':['store.py',3,'Implementation']})
+
+    def test_io_checks_python_calls_and_method_plus_path_only(self):
+        from atlas_contracts import matches
+        docs=[
+            dict(id='a',files={'app.py':"client.get('https://example.org/v1/books?limit=3')\ntable.to_json('items',lines=True)\n# to_csv()"}),
+            dict(id='b',files={'api.py':"@router.get('/v1/books')\ndef books():\n    return pl.read_ndjson(path)"}),
+            dict(id='c',files={'api.py':"@app.post('/v1/books')\ndef add(): pass\ntext='read_csv()'"}),
+            dict(id='d',files={'examples/app.py':'read_jsonl(path)'})]
+        pairs=matches(docs,{})
+        self.assertEqual([row[:3] for row in pairs],[['a','b','Call GET'],['a','b','Write JSONL']])
+        self.assertNotIn('example.org',str(pairs))
+        self.assertNotIn('/v1/books',str(pairs))
+
+    def test_family_by_headings_and_connected_imports(self):
+        from atlas_discovery import semantic_groups
+        docs=[dict(id=i,repo='studio/'+i,files={'README.md':'## Tide prediction'}) for i in 'abc']
+        groups,concepts={},{}
+        semantic_groups(docs,[['source']]*3,[[.9]*3]*3,concepts,groups,{},{},
+                        [('a','b','uses'),('b','c','imports')])
+        self.assertEqual(groups,{'Tide prediction network':list('abc')})
+        other={}
+        semantic_groups(docs,[['source']]*3,[[.9]*3]*3,{},other,{},{},[('a','b','ref'),('b','c','imports')])
+        self.assertFalse(other)

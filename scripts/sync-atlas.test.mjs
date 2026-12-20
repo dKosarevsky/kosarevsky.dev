@@ -610,11 +610,73 @@ test('parallel compares the same stars without manufacturing edges and Director 
     assert.deepEqual(new Set(h.clusters.flatMap(b=>b.children)),new Set(h.children));
     for(const n of h.children)seen.set(n,1+(seen.get(n)||0));
   }
-  assert(seen.size>50 && [...seen.values()].every(n=>n===2));
+  assert(seen.size>50 && [...seen.values()].every(n=>n===3));
   const start=g.byId.get('agent-anvil');
   const end=direct(g,start,0,routing).at(-1);
   g.trail=new Set([end]);
   const path=direct(g,start,0,routing);
   assert(validWalk(g.edges,path));
   assert.notEqual(path.at(-1),end);
+});
+
+import {feedback,judgment} from './atlas-feedback.mjs';
+import {point} from '../assets/atlas-data.js';
+
+test('a replacement witness invalidates the old review in either direction',()=>{
+  const reason={type:'case',path:['agent-anvil','albu-mcp']};
+  assert.equal(judgment('Agent Anvil','Albumentations',reason),1);
+  assert.equal(judgment('Albumentations','Agent Anvil',{...reason,path:[...reason.path].reverse()}),1);
+  assert.equal(judgment('Agent Anvil','Albumentations',{...reason,type:'ref'}),undefined);
+  assert.equal(judgment('Agent Anvil','Albumentations',{...reason,path:['agent-anvil','albu-tta']}),undefined);
+});
+
+test('suggestions count only later public evidence and drop withdrawn projects',()=>{
+  const sample=edges=>({topics:{a:1,b:2},tech:{},concepts:{},systems:{},edges});
+  const k=sample([['a','b','similar',75]]);
+  feedback(k,null,'2026-02');
+  assert.deepEqual(k.follow,[['a','b','2026-02',null]]);
+  const next=sample([['b','a','imports',99,'code.py',5]]);
+  assert.match(feedback(next,k,'2026-03'),/confirmation 1\/1/);
+  assert.deepEqual(next.follow,[['a','b','2026-02','2026-03']]);
+  const withdrawn=sample([]);
+  delete withdrawn.topics.b;
+  feedback(withdrawn,next,'2026-04');
+  assert.deepEqual(withdrawn.follow,[]);
+  assert(!JSON.stringify(withdrawn).includes('"b"'));
+});
+
+test('changed crossing reasons survive a repeat sync, expire and appear only for live endpoints',()=>{
+  const make=name=>({topics:{a:1,b:5,c:1},systems:{},tech:{},edges:[],
+    concepts:{Study:name==='Study'?['a','b']:['a','c'],...(name==='Task'?{Task:['a','b']}:{})}});
+  const now=make('Task');
+  feedback(now,make('Study'),'2026-06');
+  assert.deepEqual(now.shifts[0].slice(2),['Study','Task','2026-06']);
+  const again=make('Task');
+  feedback(again,now,'2026-06');
+  assert.deepEqual(again.shifts,now.shifts);
+  const later=make('Task');
+  feedback(later,again,'2026-07');
+  assert.equal(later.shifts,undefined);
+});
+
+test('route explorer compares a goal path with its shorter infrastructure fallback',()=>{
+  const nodes=['a','b','c','d'].map(id=>({id,name:id,group:0,role:'Project'}));
+  const g=snapshot(nodes,null,{edges:[],concepts:{'Service deployment':['a','b','d'],Capture:['a','c'],Decode:['c','b']},tech:{}});
+  g.intent='Meaning';
+  const links=ranked(g);
+  const path=route(links,'a','b');
+  assert.deepEqual(path,['a','Concept:Capture','c','Concept:Decode','b']);
+  const options=parallel(g,path,routing);
+  assert.deepEqual(options[1],['a','Concept:Service deployment','b']);
+  assert.match(options.label(options[1]),/technical shortcut/);
+  assert.deepEqual(route(links,'a','d'),['a','Concept:Service deployment','d']);
+  assert.deepEqual(route(ranked({...g,intent:'Evidence'}),'a','b'),[]);
+});
+
+test('coordinates in the deployed index round-trip without changing galaxy membership',()=>{
+  const {index}=delivery(serialize({knowledge}));
+  const packed=JSON.parse(/^export const knowledge = (.*);$/m.exec(index)[1]);
+  assert(Array.isArray(packed.positions));
+  for(const id of Object.keys(knowledge.topics))assert.deepEqual(point(packed,id)??null,point(knowledge,id)??null);
+  assert.deepEqual(web(packed),web(knowledge));
 });

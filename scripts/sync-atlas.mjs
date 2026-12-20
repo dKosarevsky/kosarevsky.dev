@@ -1,5 +1,6 @@
 import { writeFile, appendFile } from 'node:fs/promises';
 import { execFileSync } from 'node:child_process';
+import {feedback} from './atlas-feedback.mjs';
 import { assess,stabilize,routeAudit } from './atlas-quality.mjs';
 import { delivery,compact } from './atlas-delivery.mjs';
 import { paths as curated } from '../assets/atlas-data.js';
@@ -345,7 +346,7 @@ async function main() {
   observations(baseline,data.knowledge,documents,new Date().toISOString().slice(0,7));
   const reviewed=documents.filter(d=>d.label!=null && data.knowledge.predictions[d.repo]);
   console.log('First predictions now reviewed',reviewed.length,'correct',reviewed.filter(d=>data.knowledge.predictions[d.repo][2]===d.label).length);
-  const audit=assess(data.knowledge,baseline)+' · '+routeAudit(data);
+  const audit=feedback(data.knowledge,baseline,new Date().toISOString().slice(0,7))+' · '+assess(data.knowledge,baseline)+' · '+routeAudit(data);
   console.log(audit);
   const source = serialize({...data,knowledge:compact(data.knowledge)});
   if (process.argv.includes('--dry-run')) return;
