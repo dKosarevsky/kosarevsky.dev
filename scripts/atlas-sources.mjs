@@ -57,7 +57,7 @@ export async function readPublic(url, html = false) {
   }
 }
 
-const manifests = ['README.md','package.json','pyproject.toml','Cargo.toml','action.yml','action.yaml'];
+const manifests = ['README.md','requirements.txt','scripts/atlas-requirements.txt','package.json','pyproject.toml','Cargo.toml','action.yml','action.yaml'];
 export function sourceFiles(paths) {
   const workflows = paths.filter(p=>/^\.github\/workflows\/[\w.-]+\.ya?ml$/.test(p)).sort().slice(0,12);
   const safe = paths.filter(p=>/^(?:[\w-]+\/){0,4}[\w-]+\.(?:py|rs|js|mjs)$/.test(p) &&
@@ -87,6 +87,7 @@ export async function collect(data, metadata, read = readPublic, inventory) {
       tasks.push(async () => {
         const paths = inventory && await inventory(doc.repo);
         const files = paths ? sourceFiles(paths) : manifests;
+        if (paths) doc.paths=paths.filter(p=>!p.includes('/') && p.length<=40).slice(0,120);
 
         for (const file of files) {
           const base = 'https://raw.githubusercontent.com/'+doc.repo+'/HEAD/';

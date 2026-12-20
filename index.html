@@ -145,9 +145,12 @@
         </header>
         <div class="atlas-tools" hidden>
           <div class="atlas-modes" role="group" aria-label="Map view">
-            <button data-view="topics" aria-pressed="true">Topics</button>
+            <button data-view="sky" aria-pressed="true">Universe</button>
+            <button data-view="topics" aria-pressed="false">Topics</button>
             <button data-view="systems" aria-pressed="false">Ecosystems</button>
             <button data-view="concepts" aria-pressed="false">Concepts</button>
+            <button data-view="tech" aria-pressed="false">Tech</button>
+            <button data-view="story" aria-pressed="false">My story</button>
           </div>
           <div class="atlas-time">
             <button data-map="play">▷ Replay my journey</button>
@@ -161,7 +164,15 @@
         </div>
         <div class="atlas-frame">
           <div class="atlas-stage">
-            <canvas tabindex="0" aria-label="Project graph. Arrow keys rotate, plus and minus zoom, Escape goes back. Browse every node in the adjacent index."></canvas>
+            <canvas class="atlas-sky" tabindex="0" aria-label="Living universe. Use arrow keys to pick a galaxy and Enter to visit it."></canvas>
+            <div class="atlas-flight" hidden>
+              <div aria-live="polite"><strong></strong><p></p></div>
+              <div>
+                <button data-prev aria-label="Previous stop">←</button><button data-pause>Pause</button>
+                <button data-next>Next →</button><button data-exit>Exit flight</button>
+              </div>
+            </div>
+            <canvas class="atlas-closeup" hidden tabindex="0" aria-label="Project graph. Arrow keys rotate, plus and minus zoom, Escape goes back. Browse every node in the adjacent index."></canvas>
             <div class="atlas-controls" hidden>
               <button type="button" data-map="out" aria-label="Zoom out">−</button>
               <button type="button" data-map="in" aria-label="Zoom in">+</button>
@@ -172,7 +183,7 @@
             <span class="atlas-hint mono">Drag to orbit · Select to explore</span>
           </div>
           <div class="atlas-index">
-            <label hidden><span aria-hidden="true"></span><input type="search" placeholder="Find a project" aria-label="Search projects, sites and repositories" autocomplete="off"></label>
+            <label hidden><span aria-hidden="true"></span><input type="search" placeholder="Project, idea or technology" aria-label="Search projects, sites and repositories" autocomplete="off"></label>
             <div class="atlas-nav"></div>
             <div class="atlas-list"><a href="https://github.com/dKosarevsky">Browse GitHub</a></div>
           </div>

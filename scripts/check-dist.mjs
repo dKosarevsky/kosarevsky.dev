@@ -14,7 +14,7 @@ const cacheEdges = new Set([
   'index.html:assets/hero/multiverse-poster.webp',
   'assets/app.js:assets/projects.js', 'assets/app.js:assets/multiverse.js',
   'assets/app.js:assets/atlas.js', 'assets/atlas.js:assets/atlas-index.js',
-  'assets/atlas.js:assets/atlas-explore.js',
+  'assets/atlas.js:assets/atlas-panel.js','assets/atlas-panel.js:assets/atlas-explore.js',
   'assets/multiverse.js:assets/multiverse-scene.js',
 ]);
 const checkedCacheEdges = new Set();
@@ -130,9 +130,12 @@ const bytes = (await stat(path.join(root, 'index.html'))).size + (await Promise.
 const sceneGzipBytes = gzipSync(await readFile(scenePath)).length;
 const atlasBytes = (await Promise.all(files.filter(file => /\/atlas(?:-\w+)?\.js$/.test(file))
   .map(async file => gzipSync(await readFile(file)).length))).reduce((a,b) => a+b,0);
-const optional = gzipSync(await readFile(path.join(root,'assets/atlas-explore.js'))).length;
-console.log('Atlas initial / on demand / total (gzip bytes)',atlasBytes-optional,optional,atlasBytes);
-assert.ok(atlasBytes > 0 && atlasBytes < 20*1024, 'Check the lazy atlas bundle size');
+const routes = gzipSync(await readFile(path.join(root,'assets/atlas-explore.js'))).length;
+const panel = gzipSync(await readFile(path.join(root,'assets/atlas-panel.js'))).length;
+const initial=atlasBytes-routes-panel;
+console.log('Atlas initial / details / routes / total (gzip bytes)',initial,panel,routes,atlasBytes);
+assert.ok(initial>0 && initial<20*1024, 'Initial atlas including its full index must stay under 20 KiB');
+assert.ok(panel<15*1024 && routes<10*1024 && atlasBytes<35*1024, 'Check deferred map modules');
 console.log(`Project atlas scripts and data: ${(atlasBytes/1024).toFixed(1)} KiB gzip.`);
 assert.ok(bytes <= 1_500_000, `Built HTML + assets exceeds 1,500,000 bytes: ${bytes}`);
 assert.ok(sceneGzipBytes <= 220 * 1024, `Scene exceeds 220 KiB gzip: ${sceneGzipBytes}`);

@@ -201,13 +201,28 @@ export function createUniverse(index = 0, sky = skies[index]) {
 
   // One beacon per project, both inside the portal and after crossing it.
   // A stable phase per repository keeps the sky independent of API ordering.
-  if (sky?.length) {
+  const members=sky?.stars||sky;
+  if (members?.length) {
     const stars = [], rays = [];
-    for (const phase of sky) {
+    for (const phase of members) {
       const a = phase * TAU, r = 1.3 + Math.sin(a*7)*.48;
       const xyz = [r*Math.cos(a), .55*r*Math.sin(a), Math.sin(a*3)*.85];
       stars.push(...xyz);
       rays.push(0,0,0,...xyz);
+    }
+    for (const [a,b] of sky.lines||[]) rays.push(...stars.slice(a*3,a*3+3),...stars.slice(b*3,b*3+3));
+    // Background spiral arms reflect the other families. A single points buffer
+    // keeps this at one extra draw call even as the number of projects grows.
+    if (sky.satellites?.length) {
+      const arms=sky.satellites.slice(0,20);
+      const nebula=cloud('Neighbouring galaxies',arms.length*116,i=>{
+        const [phase,count]=arms[Math.floor(i/116)];
+        const t=phase*TAU, r=random()**1.4*(.7+Math.sqrt(count)*.39);
+        const a=t+Math.PI*(i%2)+r*3.5+random()*.5;
+        return [Math.cos(t)*9+Math.cos(a)*r,Math.sin(t)*5+Math.sin(a)*r*.52,
+          -10-phase*7+Math.sin(a)*r*.8+(random()-.5)*.3];
+      },preset.accent,.19,.75);
+      animated.push(time=>{nebula.rotation.z=Math.sin(time*.04)*.09;});
     }
     const constellation = new THREE.Group();
     constellation.name = 'Project constellation';
