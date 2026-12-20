@@ -262,3 +262,12 @@ test('monthly observations restore removed links and discard private endpoints',
   assert.equal(history(next,{...old,topics:{a:0},edges:[]},'2025-04')[1].length,0);
   assert.deepEqual(history(next,next,'2027-12'),['2026-01',[]]);
 });
+
+test('the verified book mirror shares a star only while its domain is public',()=>{
+  const book=sites=>makeAtlas(projects,{owners,sites,repos:[[1,'agent-patterns-site','HTML',0]],activity:[],snippets:[],prOnly:[]});
+  const live=book(['agent-patterns']);
+  assert.ok(!live.some(n=>n.id==='site:agent-patterns'));
+  const urls=live.find(n=>n.id==='agent-patterns-site').links.map(([,href])=>href);
+  assert.deepEqual(urls,['https://agent-patterns.kosarevsky.dev/','https://agent-axiom.github.io/agent-patterns-site/','https://github.com/agent-axiom/agent-patterns-site']);
+  assert.doesNotMatch(JSON.stringify(book([])),/agent-patterns\.kosarevsky\.dev/);
+});
