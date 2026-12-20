@@ -1,0 +1,183 @@
+"""Bounded structural evidence. Never publish arbitrary identifiers or test text."""
+import ast
+from collections import defaultdict
+import re
+from atlas_imports import parser, imports
+from atlas_discovery import TECH
+
+# Canonical name, section, synonyms (also used for query expansion).
+VOCAB = {
+    'WebSocket streaming': (5, r'websockets?|web socket'),
+    'JSON Lines': (5, r'jsonl|ndjson|json lines'),
+    'Parquet': (4, r'parquet'),
+    'State machines': (5, r'finite state machine|state machine|statechart'),
+    'Event sourcing': (5, r'event sourcing|event sourced'),
+    'Monte Carlo': (3, r'monte carlo|mcts'),
+    'Graph search': (5, r'dijkstra|breadth first search|a star search'),
+    'Numerical integration': (3, r'numerical integration|trapezoidal rule|simpson rule'),
+    'Image augmentation': (4, r'image augmentation|test time augmentation'),
+    'Speech recognition': (1, r'speech to text|speech recognition'),
+    'Prompt engineering': (0, r'prompt engineering|prompt tuning'),
+    'Human–agent play': (2, r'humans? (?:and|vs|or) (?:ai )?agents?|agents? and humans?'),
+}
+RULES = {label: re.compile(r'\b(?:'+pattern+r')\b',re.I) for label,(_,pattern) in VOCAB.items()}
+CODE = ('.py','.rs','.js','.mjs','.ts','.tsx','.jsx')
+
+
+def symbols(file, text):
+    if file.endswith('.py'):
+        try:
+            tree = ast.parse(text)
+        except (SyntaxError, ValueError, RecursionError):
+            return
+        for node in ast.walk(tree):
+            if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)):
+                yield node.name, node.lineno
+                for dec in node.decorator_list:
+                    if isinstance(dec, ast.Call) and isinstance(dec.func, ast.Attribute):
+                        if dec.func.attr in ('get','post','put','patch','delete') and dec.args and isinstance(dec.args[0],ast.Constant):
+                            yield 'API route',dec.lineno
+                        if dec.func.attr == 'command':
+                            yield 'CLI command',dec.lineno
+        return
+    ts = next((s for s in ('.ts','.tsx') if file.endswith(s)), '')
+    stack = [parser(file.endswith('.rs'),ts).parse(text.encode()).root_node]
+    while stack:
+        node = stack.pop()
+        stack.extend(reversed(node.named_children))
+        if node.type in ('function_item','function_declaration','class_declaration','struct_item','method_definition'):
+            name = node.child_by_field_name('name')
+            if name and not name.has_error:
+                yield name.text.decode(), name.start_point.row+1
+
+
+def role(name, row, doc):
+    origin, *rest = row
+    file = rest[0] if rest else ''
+    if origin=='test':
+        return 'Test'
+    if name in ('Docker','Docker Compose','GitHub Actions'):
+        return 'Infrastructure'
+    if name=='Vite' or file.startswith(('scripts/','build/')):
+        return 'Build'
+    if name in ('pytest','Playwright','Vitest'):
+        return 'Test'
+    if re.search(r'^(?:experiments?|benchmarks?|labs?[_/])',file) or re.search(r'\bexperiments?\b',doc.get('copy') or '',re.I):
+        return 'Experiment'
+    if origin=='import':
+        return 'Runtime'
+    return 'Declared' if origin=='manifest' else 'Project'
+
+
+def enrich(docs, concepts, origins, tech):
+    signals = defaultdict(dict)
+    features = {}
+    for doc in docs:
+        key = doc['id']
+        found = {}
+        def record(name, file, line, mode):
+            found.setdefault(name,[file,line,mode])
+        def scan(text, file, line, mode):
+            text = re.sub(r'(?<=[a-z])(?=[A-Z])',' ',text)
+            text = re.sub('[-_]+',' ',text)
+            for name,rx in RULES.items():
+                if rx.search(text):
+                    record(name,file,line,mode)
+        for file,text in sorted(doc['files'].items()):
+            if not file.endswith(CODE):
+                continue
+            for symbol,line in symbols(file,text):
+                if symbol in ('API route','CLI command'):
+                    record(symbol,file,line,'Implementation')
+                else:
+                    scan(symbol,file,line,'Implementation')
+            for line,s in enumerate(text.splitlines(),1):
+                if re.match(r'^\s*(#|//|\*)',s):
+                    continue
+                if re.search(r'\b(?:WebSocketPair|WebSocketUpgrade|new WebSocket)\b|[Uu]pgrade.{0,30}websocket',s,re.I):
+                    record('WebSocket streaming',file,line,'Implementation')
+                if re.search(r'\.(?:jsonl|ndjson)\b',s,re.I):
+                    record('JSON Lines',file,line,'Implementation')
+                if re.search(r'(?:\.parquet\b|read_parquet|to_parquet)',s):
+                    record('Parquet',file,line,'Implementation')
+                if re.search(r'\b(?:argparse\.ArgumentParser|typer\.Typer|clap::Parser)\b',s):
+                    record('CLI command',file,line,'Implementation')
+                if re.search(r'\b(?:app|router)\.(?:get|put|post|patch|delete)\([\x27"]/|\.route\([\x27"]/',s):
+                    record('API route',file,line,'Implementation')
+        for file,text in sorted(doc.get('samples',{}).items()):
+            for module,line in imports(file,text):
+                name = TECH.get(module)
+                if name and not any(r[0]==key for r in tech.get(name,[])):
+                    tech.setdefault(name,[]).append([key,'test',file,line])
+            for symbol,line in symbols(file,text):
+                if symbol.startswith('test'):
+                    record('Test scenario',file,line,'Verification')
+                    scan(symbol,file,line,'Verification')
+            for line,s in enumerate(text.splitlines(),1):
+                match = re.search(r'\b(?:test|it)\(\s*["\x27`](.{1,140}?)["\x27`]',s)
+                if match:
+                    record('Test scenario',file,line,'Verification')
+                    scan(match[1],file,line,'Verification')
+        if not re.search(r'\bplanned\b',doc.get('description','') or '',re.I):
+            for line,s in enumerate(doc['files'].get('README.md','').splitlines()[:250],1):
+                if not re.search(r'\b(?:planned|roadmap|todo|not yet|unsupported)\b',s,re.I):
+                    scan(s[:500],'README.md',line,'Mention')
+        if found:
+            features[key]=found
+        for name,(_,_,mode) in found.items():
+            if name in RULES and mode!='Verification':
+                signals[name][key]='t' if mode=='Mention' else 'f'
+    for name,rows in signals.items():
+        if len(rows)<2:
+            continue
+        ids=concepts.setdefault(name,[])
+        ids.extend(i for i in rows if i not in ids)
+        origins.setdefault(name,{}).update(rows)
+    by_id={d['id']:d for d in docs}
+    roles={name:[role(name,row[1:],by_id[row[0]]) for row in rows]
+           for name,rows in tech.items()}
+    return dict(features=features,roles=roles)
+
+
+def ontology(concepts, sections):
+    # A strict superset within a field, with lexical evidence or an explicit broader term.
+    broader = {'Image augmentation':'Computer vision','Image processing':'Computer vision',
+               'Speech recognition':'Voice interfaces','Leaderboard submissions':'Anvil leaderboard',
+               'Agent reliability':'Agent evaluation','Agent games':'Agent environments',
+               'Data pipelines':'Data engineering','Interactive atlases':'Interactive visualization'}
+    parents={}
+    for i,name in enumerate(concepts):
+        if name in VOCAB:
+            sections[i]=VOCAB[name][0]
+    for i,(name,members) in enumerate(concepts.items()):
+        candidates=[]
+        for j,(other,ids) in enumerate(concepts.items()):
+            if not set(members)<set(ids):
+                continue
+            if broader.get(name)==other or (sections[i]==sections[j] and other.lower() in name.lower()):
+                candidates.append((len(ids),other))
+        if candidates:
+            parents[name]=min(candidates)[1]
+    return parents
+
+
+def infer_families(systems, concepts, edges, docs):
+    """Only promote shared namespaces with both integration and subject evidence."""
+    assigned={i for group in systems.values() for i in group}
+    groups=defaultdict(set)
+    for d in docs:
+        if d['id'] in assigned or not d.get('repo'):
+            continue
+        owner,_,name=d['repo'].partition('/')
+        prefix=re.split('[-_]',name.lower())[0]
+        if len(prefix)>=4 and prefix not in ('agent','test','demo','labs','data'):
+            groups[owner,prefix].add(d['id'])
+    for (_,prefix),members in groups.items():
+        if len(members)<2 or not any(members<=set(ids) for ids in concepts.values()):
+            continue
+        linked=set()
+        for a,b,kind,*_ in edges:
+            if a in members and b in members and kind in ('imports','depends','uses','implements','optional','part'):
+                linked.update((a,b))
+        if linked==members:
+            systems.setdefault(prefix.capitalize(),sorted(members))

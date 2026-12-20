@@ -82,6 +82,7 @@ if __name__ == '__main__':
             raw=[{**d,'copy':'','html':'','name':d['repo'].split('/')[-1]} if d.get('repo') else d for d in docs]
             from atlas_knowledge import evidence, ANCHORS, infer, classify
             inputs=[d for d in raw if d.get('repo') and not d.get('stub')]
+            guesses={}
             if inputs:
                 fields=[evidence(d) for d in inputs]
                 mat=similarity(['. '.join(f) for f in fields]+ANCHORS)
@@ -91,9 +92,11 @@ if __name__ == '__main__':
                     if 'label' in d:
                         checks.append(guess==d['label'])
                     else:
+                        guesses[d['repo']]=guess
                         print('Unreviewed repository',d['id'],'raw prediction',guess,file=sys.stderr)
                 print(f'Repository-only agreement {sum(checks)}/{len(checks)}',file=sys.stderr)
-            result=build(docs, similarity)
+            result=build(docs, similarity, json.loads(sys.argv[1]) if len(sys.argv)>1 else [])
+            result['raw']=guesses
             correct,total,supported,count=result['audit']
             print(f'Leave-one-out agreement {correct}/{total}, independent concept support {supported}/{count}',file=sys.stderr)
             if total>=50 and (correct<total*.75 or supported<count*.65):

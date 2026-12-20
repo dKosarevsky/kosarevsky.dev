@@ -629,3 +629,8 @@ body:has(.atlas-wide) { overflow: hidden; }
 .atlas-discover { justify-content:center; }
 .atlas-portals summary { cursor:pointer; color:var(--lime); font:12px var(--mono); padding:13px 0; }
 .atlas-portals button { text-align:left; }
+
+.atlas-evolution { margin: 0 0 12px; }
+.atlas-evolution[open] { border-left:1px solid #445054; padding-left:12px; }
+.atlas-evolution .atlas-lit { color:var(--lime);background:#c8ff6415; }
+.atlas-evolution small { font:11px var(--mono); }

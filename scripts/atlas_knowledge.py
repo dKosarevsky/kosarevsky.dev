@@ -1,5 +1,6 @@
 """Infer topics and explainable, bounded links from public project evidence."""
 from collections import Counter
+from atlas_intelligence import enrich, ontology, infer_families
 from atlas_signals import BOOK, infer, discover, layout, hierarchy
 from atlas_imports import import_index
 from atlas_discovery import technologies, phrases, families, formats
@@ -162,7 +163,7 @@ def public_lines(text):
             yield line
 
 
-def build(docs, similarity):
+def build(docs, similarity, curated=()):
     fields = [evidence(d) for d in docs]
     texts = [re.sub(r'\b(?:axiom|labs?|bmstu|github|badges?|license)\b', '', '. '.join(f)) for f in fields]
     matrix = similarity(texts + ANCHORS)
@@ -299,6 +300,10 @@ def build(docs, similarity):
     auto = phrases(docs,fields,concepts,similarity)
     for label,ids in auto.items():
         origins[label].update(dict.fromkeys(ids,'e'))
+    detail=enrich(docs,concepts,origins,tech)
+    sections=hierarchy(concepts)
+    detail['parents']=ontology(concepts,sections)
+    infer_families(systems, concepts, explicit+proofs, docs)
     families(concepts, systems, explicit+selected)
     positions=layout(concepts,systems,explicit+selected)
     # A thematic collection with identical members is already navigable as a concept.
@@ -322,6 +327,10 @@ def build(docs, similarity):
                 break
     import networkx as nx
     network=nx.Graph()
+    valid={d['id'] for d in docs}
+    for a,b,*_ in curated:
+        if a in valid and b in valid:
+            network.add_edge(a,b)
     for a,b,*_ in explicit+selected:
         network.add_edge(a,b)
     for label,ids in concepts.items():
@@ -335,7 +344,7 @@ def build(docs, similarity):
     return {'topics':topics,'edges':explicit+selected,'proofs':proofs,'stubs':stubs,
             'tech':tech,'auto':auto,'collections':collections,'cuts':cuts,'revisions':revisions,'formats':formats(docs,fields,topics),
             'concepts':concepts,'systems':systems,'evidence':provenance,'audit':audit,
-            'sections':hierarchy(concepts),'positions':positions}
+            'detail':detail,'sections':sections,'positions':positions}
 
 
 # Block weak shortcuts and false positives, but allow future explicit evidence.
@@ -407,7 +416,9 @@ def reference(src, target, manifest, deps, names, source):
     file = 'README.md'
     if file not in src['files']:
         return
-    for phrase, kind in [(r'\b(?:evaluates?|benchmarks?|measures the performance of)\b','evaluates'),
+    for phrase, kind in [(r'\b(?:verifies|tests compliance of|validates the implementation of)\b','verifies'),
+                         (r'\b(?:experiments? with|experimental study of)\b','experiment'),
+                         (r'\b(?:evaluates?|benchmarks?|measures the performance of)\b','evaluates'),
                          (r'\b(?:demonstrates?|working example of)\b','demonstrates'),
                          (r'\bcompetes? (?:against|with)\b','competes'),
                          (r'\bshares (?:a |the )?domain with\b','shares-domain'),

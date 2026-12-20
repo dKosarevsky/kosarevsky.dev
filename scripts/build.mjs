@@ -1,4 +1,5 @@
 import { cp, mkdir, readFile, rm, stat, writeFile } from "node:fs/promises";
+import { gzipSync } from 'node:zlib';
 import { createHash } from "node:crypto";
 import { fileURLToPath } from "node:url";
 import path from "node:path";
@@ -29,7 +30,9 @@ for (const entry of entries) {
 const source = await readFile(path.join(output,'assets/atlas-index.js'),'utf8');
 const {index,evidence}=delivery(source);
 await writeFile(path.join(output,'assets/atlas-index.js'),index);
-await writeFile(path.join(output,'assets/evidence.json'),evidence);
+const packed=gzipSync(evidence);
+packed[9]=255; // Platform-independent gzip header.
+await writeFile(path.join(output,'assets/evidence.bin'),packed);
 for (const name of ['app.js','multiverse.js','projects.js']) {
   const file=path.join(output,'assets',name);
   await writeFile(file,(await transform(await readFile(file,'utf8'),{loader:'js',minify:true,target:'es2022'})).code);
@@ -77,7 +80,7 @@ const versionedReferences = {
   "assets/app.js": ["./projects.js", "./multiverse.js", "./atlas.js"],
   "assets/atlas.js": ["./atlas-index.js", "./atlas-panel.js"],
   "assets/atlas-panel.js": ["./atlas-explore.js"],
-  "assets/atlas-explore.js": ["./evidence.json"],
+  "assets/atlas-explore.js": ["./evidence.bin"],
   "assets/multiverse.js": ["./multiverse-scene.js"],
 };
 for (const [file, references] of Object.entries(versionedReferences)) {

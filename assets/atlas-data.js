@@ -30,7 +30,7 @@ const notes = {
   streamsplit: ['StreamSplit', '', 'https://www.npmjs.com/package/@agent-axiom/streamsplit'],
 };
 
-const paths = [
+export const paths = [
   ['agent-arch','search-arch','Search agent architecture'],
   ['agent-arch','agent-anvil','Designing and testing agents'],
   ['agent-alibi','agents-salvo','Games for humans and agents'],
@@ -54,6 +54,8 @@ export function connections(nodes, knowledge = index.knowledge) {
 
 export function explain([a,,kind,,detail], from) {
   return {
+    verifies:a===from?'Verifies':'Verified by',
+    experiment:a===from?'Experiments with':'Used in an experiment',
     evaluates:a===from?'Evaluates':'Evaluated by',
     demonstrates:a===from?'Demonstrates':'Demonstrated by',
     competes:'Competes with','shares-domain':'Shares a domain',
@@ -187,6 +189,7 @@ export function snapshot(all, month, knowledge = index.knowledge) {
   }
   for (const edge of edges) {
     edge.digest=knowledge.sources;
+    edge.observed=changes.filter(([date,a,b,on])=>on && (!month||date<=month) && edge.slice(0,2).includes(a) && edge.slice(0,2).includes(b)).at(-1)?.[0];
     if (knowledge.reverse?.some(([a,b])=>a===edge[1] && b===edge[0])) edge.both=true;
   }
   for (const proof of knowledge.proofs || []) {
@@ -247,5 +250,5 @@ export function snapshot(all, month, knowledge = index.knowledge) {
   const folders=['Agents & models','Sound & music','Games','Research & culture','Data & vision','Engineering & learning']
     .map((name,i)=>({name,kind:'Field',id:'Field:'+i,color:groups[i][1],group:i,hub:true,
       children:concepts.filter(h=>h.section===i)})).filter(h=>h.children.length);
-  return {nodes,byId,roots,edges,count,topics,concepts,systems,collections,tech,folders,since,changes};
+  return {web:knowledge.web,seen:knowledge.seen,digest:knowledge.sources,nodes,byId,roots,edges,count,topics,concepts,systems,collections,tech,folders,since,changes};
 }

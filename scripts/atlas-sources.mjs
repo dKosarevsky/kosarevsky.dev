@@ -63,7 +63,7 @@ export function sourceFiles(paths) {
   const safe = paths.filter(p=>/^(?:[\w-]+\/){0,4}[\w-]+\.(?:py|rs|js|mjs|ts|tsx|jsx)$/.test(p) &&
     !/(^|\/)(?:vendor|build|dist|node_modules|tests?|examples?|migrations|target)\//i.test(p));
   const rank = p => (/^(main|cli|lib|index|service|app)\./.test(p.split('/').at(-1)) ? 0 : 10) + p.split('/').length;
-  const code = safe.sort((a,b)=>rank(a)-rank(b) || a.localeCompare(b,'en')).slice(0,5);
+  const code = safe.filter(p=>!/(^|\/)test_/.test(p)).sort((a,b)=>rank(a)-rank(b) || a.localeCompare(b,'en')).slice(0,5);
   const extra = paths.filter(p=>/^(?:[\w-]+\/){1,3}(?:package\.json|pyproject\.toml|Cargo\.toml|requirements\.txt|README\.md|overview\.md|architecture\.md)$/.test(p) &&
     !/(^|\/)(?:vendor|build|dist|node_modules|tests?|examples?|migrations|target)\//i.test(p))
     .sort().slice(0,5);
@@ -94,10 +94,14 @@ export async function collect(data, metadata, read = readPublic, inventory) {
         const files = paths ? sourceFiles(paths) : manifests;
         if (paths) doc.paths=paths.filter(p=>!p.includes('/') && p.length<=40).slice(0,120);
 
-        for (const file of files) {
+        const tests=(paths||[]).filter(p=>/^(?:[\w-]+\/){0,4}[\w-]+(?:\.test|\.spec)?\.(?:js|py|ts|rs|tsx|mjs)$/.test(p)
+          && /(?:^|\/)(?:tests?\/|test_)|\.(?:test|spec)\./.test(p)
+          && !/(^|\/)(?:vendor|dist|node_modules|target)\//.test(p)).sort().slice(0,2);
+        doc.samples={};
+        for (const file of new Set([...files,...tests])) {
           const base = 'https://raw.githubusercontent.com/'+doc.repo+'/'+(doc.sha||'HEAD')+'/';
           const text = await read(base+file);
-          if (text) doc.files[file] = text;
+          if (text) (tests.includes(file)?doc.samples:doc.files)[file] = text;
         }
         if (paths) doc.stub = isStub(paths) || (isStub(paths.filter(p=>p!=='README.md')) &&
             (doc.files['README.md'] || '').trim().length<30 && !doc.description);
