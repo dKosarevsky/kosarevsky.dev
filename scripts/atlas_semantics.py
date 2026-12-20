@@ -17,7 +17,7 @@ KINDS = {
     't': 'Databases|Language models',
 }
 TYPES={n:k for k,names in KINDS.items() for n in names.split('|')}
-NEGATIVE=re.compile(r"\b(?:not (?:yet )?(?:using|supported|implemented|available|required)|does not|without|no support|unsupported|planned|out of scope|future work|roadmap|todo|coming soon|won.t use)\b|не поддержива|в планах",re.I)
+NEGATIVE=re.compile(r"\b(?:not (?:yet )?(?:using|supported|implemented|available|required)|does not|without|no support|unsupported|planned|out of scope|future work|roadmap|todo|coming soon|will (?:add|implement|support)|no longer|obsolete|removed support|deprecated|legacy only|retired|formerly|won.t use)\b|не поддержива|в планах",re.I)
 
 
 def affirmative(text):
@@ -30,7 +30,7 @@ def affirmative(text):
             level=len(heading[1])
             if level<=skip:
                 skip=0
-            if not skip and negative:
+            if not skip and (negative or re.match(r'^#+\s+(archive|legacy|changelog|migration history)\b',s,re.I)):
                 skip=level
         yield '' if skip or negative else s
 
@@ -121,4 +121,8 @@ def communities(docs,systems,concepts,edges):
         if len(members)<3 or nx.density(group)<.55 or not any(e['concrete'] for *_,e in group.edges(data=True)):
             continue
         center=min(members,key=lambda n:(-group.degree(n,weight='weight'),n))
-        systems.setdefault(free[center]['name']+' network',sorted(members))
+        themes=[name for name,ids in concepts.items() if members<=set(ids) and len(ids)<=len(members)+2]
+        label=min(themes,key=lambda s:(len(concepts[s]),s)) if themes else free[center]['name']
+        if label+' network' in systems:
+            label=free[center]['name']
+        systems.setdefault(label+' network',sorted(members))

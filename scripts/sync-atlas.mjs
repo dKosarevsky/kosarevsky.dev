@@ -132,6 +132,17 @@ export function observations(old,k,docs,month) {
     if (first!==base) extra[key]=first;
   }
   k.seen=[base,extra];
+  // Track first observations of current technology memberships independently.
+  const [since,prior={}]=old?.toolsSeen||[];
+  const startTools=valid(since)?since:month;
+  const newer={};
+  for(const [name,rows] of Object.entries(k.tech||{})) for(const [id] of rows) {
+    const key=name+'|'+id;
+    const kept=valid(since) && old.tech?.[name]?.some(([p])=>p===id);
+    const date=kept?(valid(prior[key])?prior[key]:startTools):month;
+    if(date!==startTools) newer[key]=date;
+  }
+  k.toolsSeen=[startTools,newer];
   k.predictions={};
   for (const {repo,id,stub} of docs) {
     if (!repo || stub) continue;

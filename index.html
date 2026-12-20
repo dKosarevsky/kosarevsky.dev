@@ -171,6 +171,14 @@
           <div class="atlas-discover">
             <select aria-label="Discover a route">
               <option value="surprise">Surprise me</option>
+              <optgroup label="Personal universe">
+                <option value="roots">University to AI research</option>
+                <option value="vision">Vision to agent testing</option>
+                <option value="gravity">Black holes to browser games</option>
+                <option value="china">Chinese culture to storytelling</option>
+                <option value="music">Music to speech recognition</option>
+                <option value="craft">Books to developer tools</option>
+              </optgroup>
               <optgroup label="Guided expeditions">
                 <option value="theory">From Theory to Production</option>
                 <option value="voice">Machines That Speak</option>
@@ -184,6 +192,10 @@
               <option value="history">Follow the evolution of my work</option>
               <option value="connect">Connect two projects</option>
             </select>
+            <select data-intent aria-label="Route priority" title="How should I connect projects?">
+              <option>Meaning</option><option>Engineering</option><option>Evolution</option>
+              <option>Evidence</option><option>Discovery</option>
+            </select>
             <button data-map="discover">✦ Discover</button>
           </div>
         </div>
@@ -193,6 +205,7 @@
             <div class="atlas-flight" hidden>
               <div aria-live="polite"><strong></strong><p></p></div>
               <div>
+                <select hidden aria-label="Flight route"></select>
                 <button data-prev aria-label="Previous stop">←</button><button data-pause>Pause</button>
                 <button data-next>Next →</button><button data-exit>Exit flight</button>
               </div>

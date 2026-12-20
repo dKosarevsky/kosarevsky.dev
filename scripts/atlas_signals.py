@@ -124,8 +124,12 @@ def discover(docs, fields, concepts, vocabulary, tech, initial, imports):
         for label,(_,pattern) in vocabulary.items():
             if re.search(pattern,text):
                 origins[label][key]='t'
-        if modules.keys() & {'pip:sqlalchemy','pip:pymongo','pip:psycopg2','pip:sqlite3'}:
+        if modules.keys() & {'pip:sqlalchemy','pip:pymongo','pip:psycopg2'}:
             origins['Databases'][key]='f'
+        elif 'pip:sqlite3' in modules:
+            # Storage in an example or local cache remains an engineering
+            # signal. A database course can still explicitly claim this topic.
+            origins['Databases'].setdefault(key,'u')
         if any(re.match(r'count(?:chars|words|lines)\.py',p,re.I) for p in doc.get('paths',[])):
             origins['Text processing'][key]='f'
         if any(p.endswith('crawler.py') for p in doc['files']):

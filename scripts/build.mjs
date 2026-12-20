@@ -30,7 +30,7 @@ for (const entry of entries) {
 const source = await readFile(path.join(output,'assets/atlas-index.js'),'utf8');
 const {index,evidence}=delivery(source);
 await writeFile(path.join(output,'assets/atlas-index.js'),index);
-const packed=gzipSync(evidence);
+const packed=gzipSync(evidence,{level:9});
 packed[9]=255; // Platform-independent gzip header.
 await writeFile(path.join(output,'assets/evidence.bin'),packed);
 for (const name of ['app.js','multiverse.js','projects.js']) {
@@ -48,17 +48,31 @@ const skies = destinations.map(([name])=>{
   };
 });
 await build({
-  // Compact only indentation and delimiter padding inside literal library shader
-  // chunks. Leave directives, unroll loops and the library licence untouched.
+  // Deduplicate repeated lines in the bundled GLSL. Reconstruct byte-exact
+  // shader strings, including preprocessor directives and loop delimiters.
   plugins:[{name:'shader-whitespace',setup(builder){
     builder.onLoad({filter:/\/three\/build\/three\.module\.js$/},async ({path:file})=>{
       const text=await readFile(file,'utf8');
-      return {contents:text.replace(/^((?:const|var) [\w$]+ = )(".*");$/gm,(row,prefix,literal)=>{
-        if (!literal.includes('\\n') || !/vec[234]|#include|float /.test(literal)) return row;
-        const compact=JSON.parse(literal).split('\n').map(line=>
-          /^\s*(?:#|for\b|\/\/)/.test(line)?line:line.trimStart().replace(/ *([,;(){}]) */g,'$1')).join('\n');
-        return prefix+JSON.stringify(compact)+';';
-      }),loader:'js'};
+      const shader=/^((?:const|var) [\w$]+ = )(".*");$/gm;
+      const counts=new Map(),chunks=new Map();
+      for(const [,prefix,literal] of text.matchAll(shader)) {
+        if(!literal.includes('\\n') || !/vec[234]|#include|float /.test(literal)) continue;
+        const lines=JSON.parse(literal).split('\n');
+        chunks.set(prefix,lines);
+        for(const line of lines) counts.set(line,(counts.get(line)||0)+1);
+      }
+      const dictionary=[...counts].filter(([s,n])=>(s.length-3)*(n-1)>8)
+        .sort((a,b)=>b[1]-a[1]).map(([s])=>s);
+      const ids=new Map(dictionary.map((s,i)=>[s,i]));
+      const body=text.replace(shader,(row,prefix,literal)=>{
+        if(!chunks.has(prefix)) return row;
+        const packed=chunks.get(prefix).map(line=>ids.has(line)?'@'+ids.get(line).toString(36):line).join('\n');
+        if(packed.replace(/^@([0-9a-z]+)$/gm,(_,i)=>dictionary[parseInt(i,36)])!==JSON.parse(literal))
+          throw Error('Shader dictionary failed round trip');
+        return prefix+'expandShader('+JSON.stringify(packed)+');';
+      });
+      const preamble='const shaderLines='+JSON.stringify(dictionary)+';function expandShader(s){return s.replace(/^@([0-9a-z]+)$/gm,(_,i)=>shaderLines[parseInt(i,36)])}';
+      return {contents:preamble+'\n'+body,loader:'js'};
     });
   }}],
   define: {__ATLAS_SKIES__:JSON.stringify(skies)},

@@ -24,6 +24,22 @@ export function flight(path,explain,edgeFor,ui,onExit,enabled) {
     const alpha=1-Math.max(0,phase-.80)*5;
     c.save();
     c.translate(X,Y);
+    // One colour per alternate walk in the route picker.
+    for(const [i,hue] of (ui.forks||[]).entries()){
+      c.save();
+      c.rotate(i*2.094-.48);
+      c.strokeStyle=hue;
+      for(let j=0;j<3;j++){
+        c.globalAlpha=alpha*(j?.11:.78);
+        c.lineWidth=1+j*5;
+        c.beginPath();c.moveTo(0,-size);
+        c.bezierCurveTo(f*.34,-size-f*.08,f*.24,f*.09,f*.52,f*.11);
+        c.stroke();
+      }
+      light(f*.52,f*.11,16,hue,.8);
+      star(f*.52,f*.11,2,hue,.8,false);
+      c.restore();
+    }
     c.globalCompositeOperation='source-over';
     c.fillStyle='#03050e';c.beginPath();c.arc(0,0,size,0,Math.PI*2);c.fill();
     c.save();c.clip();c.rotate(-.4+phase*.5);

@@ -38,5 +38,13 @@
   ["BMSTU", "Data engineering", 0],
   ["BMSTU", "Learning", 1],
   ["Learning", "Studio", 0],
-  ["Agent Architecture", "LLM evaluation", 1]
+  ["Agent Architecture", "LLM evaluation", 1],
+  ["Agent Architecture", "BMSTU", 0],
+  ["Agent Architecture", "Data engineering", 0],
+  ["Agent Architecture", "Software testing", 0],
+  ["Agent Architecture", "Learning", 0],
+  ["BMSTU", "Software testing", 0],
+  ["Data engineering", "Software testing", 0],
+  ["Software testing", "Engineering", 0],
+  ["Software testing", "Learning", 0]
 ]
