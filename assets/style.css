@@ -498,6 +498,11 @@ html.motion-off { scroll-behavior: auto; }
 .atlas-list { overflow: auto; scrollbar-color: #4a594c transparent; scrollbar-width: thin; padding: 0 18px 14px; flex: 1; }
 .atlas-row { width: 100%; min-height: 50px; border-top: 1px solid #263029; text-align: left; font-size: 15px; padding: 10px 2px; }
 .atlas-row::before { content: ''; width: 7px; height: 7px; border-radius: 50%; background: var(--hue); box-shadow: 0 0 10px var(--hue); flex-shrink: 0; }
+.atlas-row.atlas-relation { display:grid; grid-template-columns:7px 1fr; gap:3px 12px; }
+.atlas-relation::before { grid-row:1; }
+.atlas-relation small { grid-column:2; overflow-wrap:anywhere; }
+.atlas-path { font:12px var(--mono); padding:8px; border:1px solid #45523d; border-radius:6px; }
+.atlas-path:hover { background:#c8ff6412; }
 .atlas-row span { flex: 1; overflow-wrap: anywhere; }
 .atlas-row:hover, .atlas-row:focus-visible { color: var(--hue); }
 .atlas-detail img { width: 100%; max-height: 144px; object-fit: contain; margin-bottom: 15px; background: #080b0b; }

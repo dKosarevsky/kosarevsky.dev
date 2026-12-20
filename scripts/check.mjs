@@ -5,7 +5,7 @@ import path from 'node:path';
 import { SourceTextModule } from 'node:vm';
 import { projects, filterProjects } from '../assets/projects.js';
 import { makeAtlas, groups, connections } from '../assets/atlas-data.js';
-import { repos, owners, sites, snippets, activity } from '../assets/atlas-index.js';
+import { repos, owners, sites, snippets, activity, knowledge } from '../assets/atlas-index.js';
 
 const root = fileURLToPath(new URL('../', import.meta.url));
 const read = (name) => readFile(path.join(root, name), 'utf8');
@@ -25,7 +25,15 @@ assert.equal(new Set(projects.map((p) => p.id)).size, projects.length, 'Project 
 const atlas = makeAtlas(projects);
 const atlasIds = new Set(atlas.map(n => n.id));
 assert.equal(atlasIds.size, atlas.length, 'Duplicate atlas node');
-assert.ok(connections(atlas).flat().every(id => atlasIds.has(id)), 'Broken atlas connection');
+const classified = atlas.filter(n=>!n.parent && !['Activity','Gist','Fork'].includes(n.kind));
+assert.deepEqual(new Set(Object.keys(knowledge.topics)), new Set(classified.map(n=>n.id)));
+for (const n of classified) assert.equal(knowledge.topics[n.id],n.group,n.id);
+assert.equal(new Set(knowledge.edges.map(([a,b])=>[a,b].sort().join('|'))).size,knowledge.edges.length);
+for (const [a,b] of knowledge.edges) assert.ok(atlasIds.has(a) && atlasIds.has(b) && a!==b);
+for (const [a,b,kind,weight] of connections(atlas)) {
+  assert.ok(atlasIds.has(a) && atlasIds.has(b) && a!==b);
+  assert.ok(['ref','uses','editor','stack','similar'].includes(kind) && weight>0 && weight<=100);
+}
 assert.deepEqual(owners, ['dKosarevsky','agent-axiom','Absolentia']);
 assert.ok(owners.every((_,i) => repos.some(([owner]) => owner === i)));
 assert.equal(new Set(repos.map(([i,name]) => i+'/'+name.toLowerCase())).size, repos.length);

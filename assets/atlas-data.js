@@ -52,12 +52,45 @@ const paths = [
   ['dbt_duckdb','duckdb','dbt-af','airflow','airflow-s'],
 ];
 
-export function connections(nodes) {
+export function connections(nodes, knowledge = index.knowledge) {
   const ids = new Set(nodes.map(n => n.id));
-  return paths.filter(([root]) => ids.has(root)).map(path => path.filter(id => ids.has(id))).filter(path => path.length > 1);
+  const edges = new Map();
+  function add(a,b,kind,weight,...detail) {
+    if (!ids.has(a) || !ids.has(b) || a === b) return;
+    const key = [a,b].sort().join('|');
+    if (!edges.has(key)) edges.set(key, [a,b,kind,weight,...detail]);
+  }
+  for (const edge of knowledge?.edges || []) add(...edge);
+  for (const [root,...others] of paths) for (const id of others) add(root,id,'editor',80);
+  return [...edges.values()].sort((a,b)=>b[3]-a[3]);
 }
 
-export function makeAtlas(projects, { owners, repos, activity, snippets, sites, prOnly } = index) {
+export function route(edges, start, end) {
+  const queue = [[start]], seen = new Set([start]);
+  for (const path of queue) {
+    const last = path.at(-1);
+    if (last === end) return path;
+    for (const [a,b] of edges) {
+      const next = a === last ? b : b === last ? a : null;
+      if (!next || seen.has(next)) continue;
+      seen.add(next);
+      queue.push([...path,next]);
+    }
+  }
+  return [];
+}
+
+export function explain([a,,kind,,detail], from) {
+  return {
+    uses: a === from ? 'Declares this dependency' : 'Depends on this project',
+    ref: a === from ? 'Linked in this README' : 'Links here in its README',
+    similar: 'Similar project descriptions',
+    stack: 'Both use '+detail,
+    editor: 'Handpicked connection',
+  }[kind];
+}
+
+export function makeAtlas(projects, { owners, repos, activity, snippets, sites, prOnly, knowledge } = index) {
   const hosts = new Set(sites.map(slug => slug + '.kosarevsky.dev'));
   const published = url => {
     if (!url) return false;
@@ -113,5 +146,12 @@ export function makeAtlas(projects, { owners, repos, activity, snippets, sites, 
     parent:'activity',copy:'My public GitHub activity in an external repository. Commit history can also appear in forks.',
     links:[['Repository','https://github.com/'+repo], ['Activity','https://github.com/'+repo+(
       prOnly.includes(repo) ? '/pulls?q=is%3Apr+author%3AdKosarevsky' : '/commits?author=dKosarevsky')]]});
+  // Curated placements remain explicit. Automated entries are reclassified on every build.
+  for (const node of nodes) {
+    const inferred = knowledge?.topics?.[node.id];
+    if (inferred != null && (node.id.startsWith('repo:') || node.id.startsWith('site:')) && node.kind !== 'Fork') {
+      node.group = inferred;
+    }
+  }
   return nodes;
 }

@@ -1,4 +1,4 @@
-import { groups, makeAtlas, connections } from './atlas-data.js';
+import { groups, makeAtlas, connections, explain, route } from './atlas-data.js';
 import { drawAtlas } from './atlas-view.js';
 
 export function initAtlas(host, projects, motion) {
@@ -6,6 +6,7 @@ export function initAtlas(host, projects, motion) {
   const input = $('input'), list = $('.atlas-list'), nav = $('.atlas-nav');
   const nodes = makeAtlas(projects);
   const related = connections(nodes);
+  const byId = new Map(nodes.map(n=>[n.id,n]));
   const roots = nodes.filter(n => !n.parent);
   const topics = groups.map(([name,color],i) => ({
     name, color, group:i, hub:true, children:roots.filter(n => n.group === i),
@@ -19,9 +20,9 @@ export function initAtlas(host, projects, motion) {
   activity.children = nodes.filter(n => n.parent);
   const count = nodes.filter(n => !n.parent && n.repo).length;
   const sites = new Set(nodes.flatMap(n => n.links.map(([label]) => label)).filter(label => label.endsWith('.kosarevsky.dev'))).size;
-  $('#atlas-stats').textContent = count + ' repositories  /  ' + sites + ' subdomains  /  ' + topics.length + ' topics';
-  let branch, selected, matches, paused = false;
-  const view = drawAtlas($('canvas'), topics, choose, back, related);
+  $('#atlas-stats').textContent = count + ' repositories  /  ' + sites + ' subdomains  /  ' + related.length + ' connections';
+  let branch, selected, matches, tracing, paused = false;
+  const view = drawAtlas($('canvas'), topics, choose, back, related, explain);
   $('label').hidden = false;
   $('.atlas-controls').hidden = !view;
   $('.atlas-stage').hidden = !view;
@@ -31,11 +32,15 @@ export function initAtlas(host, projects, motion) {
     if (cls) element.className = cls;
     return element;
   }
-  function row(n) {
+  function row(n, reason) {
     const button = el('button', '', 'atlas-row');
     button.type = 'button';
     button.style.setProperty('--hue',n.color);
     button.append(el('span',n.parent ? n.repo : n.name),el('small',n.children?.length || (n.kind === 'Repository' ? n.language || 'Code' : n.kind)));
+    if (typeof reason === 'string') {
+      button.classList.add('atlas-relation');
+      button.lastElementChild.textContent = reason;
+    }
     button.onclick = () => choose(n,true);
     button.onpointerenter = button.onfocus = () => view?.highlight(n);
     button.onpointerleave = button.onblur = () => view?.highlight(null);
@@ -56,8 +61,30 @@ export function initAtlas(host, projects, motion) {
     return line;
   }
   function connected(n) {
-    const ids = new Set(related.filter(set => set.includes(n.id)).flat());
-    return roots.filter(item => item !== n && ids.has(item.id));
+    return related.filter(([a,b])=>a===n.id || b===n.id)
+      .map(([a,b])=>byId.get(a===n.id ? b : a));
+  }
+  function reason(a,b) {
+    return explain(related.find(([x,y])=>x===a.id && y===b.id || x===b.id && y===a.id),a.id);
+  }
+  function renderPaths() {
+    if (tracing.length) {
+      list.append(row(selected,'Starting point'));
+      for (let i=1; i<tracing.length; i++) list.append(row(tracing[i],reason(tracing[i-1],tracing[i])));
+      view?.show(tracing,null,[],null,tracing);
+    } else {
+      const routes = roots.filter(n=>n!==selected).map(n=>route(related,selected.id,n.id))
+        .filter(path=>path.length>1).sort((a,b)=>b.length-a.length);
+      list.append(el('p','Choose a destination from '+selected.name+'.','atlas-note'));
+      for (const path of routes) {
+        const button = row(byId.get(path.at(-1)),(path.length-1)+(path.length===2?' link':' links'));
+        button.onclick = () => { tracing=path.map(id=>byId.get(id)); render(true); };
+        list.append(button);
+      }
+      view?.show(routes.map(p=>byId.get(p.at(-1))),null,[],null);
+    }
+    list.scrollTop=0;
+    nav.querySelector('button').focus({preventScroll:true});
   }
   function render(focus = false) {
     nav.replaceChildren();
@@ -72,6 +99,10 @@ export function initAtlas(host, projects, motion) {
     const title = el('span',selected ? selected.kind : matches ? matches.length+' results' : branch?.name || 'Explore by topic');
     title.setAttribute('role','status');
     nav.append(title);
+    if (tracing) {
+      title.textContent = tracing.length ? 'Shortest path' : 'Find a path';
+      return renderPaths();
+    }
     if (selected) {
       const n = selected;
       const detail = el('div','','atlas-detail');
@@ -88,7 +119,13 @@ export function initAtlas(host, projects, motion) {
       detail.append(links(n));
       list.append(detail);
       const peers = connected(n);
-      if (peers.length) list.append(el('small','Related work','atlas-label'),...peers.map(row));
+      if (peers.length) {
+        const path = el('button','Find a path ↗','atlas-path');
+        path.type = 'button';
+        path.onclick = () => { tracing=[]; render(); };
+        nav.replaceChild(path,title);
+        list.append(el('small','Connections · '+peers.length,'atlas-label'),...peers.map(peer=>row(peer,reason(n,peer))));
+      }
       const all = el('button','Browse '+topics[n.group].name,'atlas-more');
       all.onclick = () => choose(topics[n.group],true);
       list.append(all);
@@ -104,6 +141,14 @@ export function initAtlas(host, projects, motion) {
   }
   function choose(n,focus = false) {
     if (!n) return back();
+    if (tracing && !tracing.length && n!==selected) {
+      const path = route(related,selected.id,n.id);
+      if (path.length) {
+        tracing=path.map(id=>byId.get(id));
+        return render();
+      }
+    }
+    tracing=null;
     if (n.children) {
       input.value = '';
       matches = selected = null;
@@ -119,7 +164,8 @@ export function initAtlas(host, projects, motion) {
     render(focus);
   }
   function back() {
-    if (selected) selected = null;
+    if (tracing) tracing=tracing.length ? [] : null;
+    else if (selected) selected = null;
     else if (matches) { input.value = ''; matches = null; }
     else if (branch === activity) branch = topics[7];
     else branch = null;
@@ -127,13 +173,13 @@ export function initAtlas(host, projects, motion) {
   }
   function reset() {
     input.value = '';
-    selected = matches = branch = null;
+    tracing = selected = matches = branch = null;
     view?.reset();
     render();
   }
   input.oninput = () => {
     const q = input.value.trim().toLowerCase();
-    selected = branch = null;
+    tracing = selected = branch = null;
     matches = q ? nodes.filter(n => n.search.includes(q)).sort((a,b) =>
       Number(b.name.toLowerCase().startsWith(q))-Number(a.name.toLowerCase().startsWith(q))) : null;
     render();

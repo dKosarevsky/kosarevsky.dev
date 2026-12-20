@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { candidate, cloudflare, githubIndex, githubReader, pages, repoRows, serialize } from './sync-atlas.mjs';
-import { makeAtlas, connections, groups } from '../assets/atlas-data.js';
+import { makeAtlas, connections, groups, route, explain } from '../assets/atlas-data.js';
 import { owners } from '../assets/atlas-index.js';
 import { projects } from '../assets/projects.js';
 
@@ -39,7 +39,8 @@ test('only public owner repos, public gists and external activity reach the modu
   assert.deepEqual(data.prOnly,['org/only-pr']);
   assert.deepEqual(data.activity,['org/both','org/only-pr']);
   const module = await import('data:text/javascript,'+encodeURIComponent(source));
-  const nodes = makeAtlas([],module);
+  const topics = Object.fromEntries(owners.map(o=>['repo:'+o+'/new-game',1]));
+  const nodes = makeAtlas([],{...module,knowledge:{topics}});
   assert.equal(new Set(nodes.map(n=>n.id)).size,nodes.length);
   assert.ok(nodes.filter(n=>n.name==='new-game').every(n => n.group===1));
   assert.equal(nodes.filter(n=>n.kind==='Fork').length,3);
@@ -79,7 +80,7 @@ test('new sites join matching repos, missing repos retain curated cards without 
   assert.deepEqual(nodes.find(n=>n.id==='anvil').links,[['Project card','#project-anvil']]);
   assert.ok(nodes.find(n=>n.name==='new-agent').links[0][1].includes('new-agent.kosarevsky.dev'));
   assert.equal(nodes.filter(n=>n.kind==='Website' && n.name==='new-standalone').length,1);
-  assert.ok(connections(nodes).flat().every(id=>nodes.some(n=>n.id===id)));
+  assert.ok(connections(nodes).every(([a,b])=>nodes.some(n=>n.id===a) && nodes.some(n=>n.id===b)));
   assert.doesNotMatch(JSON.stringify(nodes), /chess\.kosarevsky\.dev|github\.com\/agent-axiom\/agent-anvil/);
 });
 
@@ -87,4 +88,26 @@ test('only Gist requests omit the repository token, including subsequent pages',
   const get = githubReader('test-token', (url, token) => token);
   assert.equal(get('https://api.github.com/users/example/gists?page=2'), undefined);
   assert.equal(get('https://api.github.com/users/example/repos?page=2'), 'test-token');
+});
+
+test('semantic sections apply to new websites and owner-qualified repositories only', () => {
+  const sites=['starlight'];
+  const repos=repoRows([repo(0,'mosaic'),repo(0,'fork',{fork:true})],0,sites);
+  const topics={'site:starlight':2,'repo:dKosarevsky/mosaic':4,'repo:dKosarevsky/fork':1};
+  const nodes=makeAtlas([],{owners,sites,repos,activity:[],snippets:[],prOnly:[],knowledge:{topics}});
+  assert.equal(nodes.find(n=>n.name==='starlight').group,2);
+  assert.equal(nodes.find(n=>n.name==='mosaic').group,4);
+  assert.equal(nodes.find(n=>n.name==='fork').group,7);
+});
+
+test('paths use real edges in either direction and explain direction from the selected node', () => {
+  const nodes=['a','b','c','d','agent-anvil','agent-arch'].map(id=>({id}));
+  const edges=connections(nodes,{edges:[['a','b','ref',96],['b','c','similar',70],['a','d','stack',75,'numpy'],
+    ['c','d','uses',100],['c','missing','uses',100],['agent-arch','agent-anvil','ref',96]]});
+  assert.equal(edges.length,5);
+  assert.equal(route(edges,'a','c').length,3);
+  assert.deepEqual(route(edges,'c','a').slice(0,1),['c']);
+  assert.deepEqual(route(edges,'c','agent-arch'),[]);
+  assert.equal(explain(edges[0],'d'),'Depends on this project');
+  assert.equal(explain(edges[0],'c'),'Declares this dependency');
 });

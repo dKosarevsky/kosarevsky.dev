@@ -1,4 +1,6 @@
 import { writeFile, appendFile } from 'node:fs/promises';
+import { execFileSync } from 'node:child_process';
+import { collect } from './atlas-sources.mjs';
 import { pathToFileURL } from 'node:url';
 import { setTimeout as delay } from 'node:timers/promises';
 import * as seed from '../assets/atlas-index.js';
@@ -48,19 +50,6 @@ export async function pages(path, get) {
   throw new Error('GitHub pagination limit exceeded');
 }
 
-export function topic(words) {
-  const text = words.toLowerCase().replace(/[-_]/g,' ');
-  return [
-    /\b(ai|agent[s]?|llm|gpt|mcp|transformers|machine learning)\b/,
-    /\b(game[s]?|gaming|arcade|puzzle|chess)\b/,
-    /\b(science|research|physics|simulation|astronomy|math)\b/,
-    /\b(book[s]?|learn|course|education|tutorial)\b/,
-    /\b(music|audio|speech|voice|tts)\b/,
-    /\b(cli|tool[s]?|utility|plugin|sdk)\b/,
-    /\b(data|database|sql|server|network|infrastructure)\b/,
-  ].findIndex(re => re.test(text));
-}
-
 function homepage(value, sites) {
   if (!URL.canParse(value)) return;
   const u = new URL(value);
@@ -82,8 +71,7 @@ export function repoRows(rows, index, sites) {
       if (site) row.push(site);
     } else {
       // Namespaced keys keep new repositories separate from editorial IDs and other owners.
-      const hint = topic([r.name,...(r.topics || [])].join(' '));
-      row.push(site || null, {group: hint < 0 ? 7 : hint});
+      row.push(site || null, {group: 7});
     }
     result.push(row);
   }
@@ -114,11 +102,17 @@ export function githubReader(token, read = request) {
   return url => read(url, new URL(url).pathname.endsWith('/gists') ? undefined : token);
 }
 
-export async function githubIndex(sites, get) {
+export async function githubIndex(sites, get, metadata = new Map()) {
   const repos = [];
   for (const [index, login] of owners.entries()) {
     const rows = await pages('/users/' + login + '/repos?type=owner&sort=full_name', get);
-    repos.push(...repoRows(rows,index,sites));
+    const accepted = repoRows(rows,index,sites);
+    for (const [,name,,fork] of accepted) {
+      if (fork) continue;
+      const r = rows.find(r=>r.name===name && r.owner?.login===login && r.private===false && r.visibility==='public');
+      metadata.set(login+'/'+name,{description:r.description || '',topics:r.topics || []});
+    }
+    repos.push(...accepted);
   }
   const gists = await pages('/users/' + owners[0] + '/gists', get);
   const snippets = gists.filter(g => g.public === true && g.owner?.login === owners[0] && /^[a-f0-9]+$/.test(g.id))
@@ -191,8 +185,15 @@ async function main() {
   } else {
     console.warn('::warning::Cloudflare is not configured. Using reviewed project sites.');
   }
-  const data = await githubIndex(sites, githubReader(GITHUB_TOKEN));
+  const metadata = new Map();
+  const data = await githubIndex(sites, githubReader(GITHUB_TOKEN), metadata);
   console.log('GitHub: %d repositories, %d gists, %d external repositories',data.repos.length,data.snippets.length,data.activity.length);
+  const documents = await collect(data,metadata);
+  data.knowledge = JSON.parse(execFileSync('python3', ['-B','scripts/atlas-model.py'], {
+    input: JSON.stringify(documents), encoding:'utf8', timeout:120000,
+    env: {PATH: process.env.PATH, LD_LIBRARY_PATH: process.env.LD_LIBRARY_PATH, ATLAS_MODEL: process.env.ATLAS_MODEL || 'qa/semantic/model'},
+  }));
+  console.log('Semantic atlas: %d classifications, %d links',Object.keys(data.knowledge.topics).length,data.knowledge.edges.length);
   const source = serialize(data);
   if (process.argv.includes('--dry-run')) return;
   await writeFile(new URL('../assets/atlas-index.js',import.meta.url),source);
