@@ -146,3 +146,49 @@ const ignored = "import foo from 'bar'";""", [('npm:@org/tool',1),('npm:lib',2)]
         for d,other in zip(docs,'bca'):
             d['files']['README.md']='https://github.com/org/'+other
         self.assertIn(['a','b','c'],build(docs,matrix)['systems'].values())
+
+    def test_tech_sources_prioritize_import_and_ignore_stub(self):
+        one,two=doc('one',language='Python',paths=['Dockerfile']),doc('two',stub=True)
+        one['files']['app.py']='# import torch\nimport streamlit as st'
+        two['files']['cli.py']='import streamlit'
+        tech=build([one,two],matrix)['tech']
+        self.assertEqual(tech['Streamlit'],[['one','import','app.py',2]])
+        self.assertEqual(tech['Docker'],[['one','tree','Dockerfile']])
+        self.assertEqual(tech['Python'],[['one','language']])
+        self.assertNotIn('PyTorch',tech)
+
+    def test_discover_and_merge_phrases(self):
+        from atlas_discovery import phrases
+        examples=[doc(x,description='Coral mapping') for x in 'ab']
+        fields=[evidence(d) for d in examples]
+        high=lambda texts:[[.90]*len(texts) for t in texts]
+        concepts={}
+        self.assertEqual(phrases(examples,fields,concepts,high),{'Coral mapping':['a','b']})
+        concepts={'Reef mapping':['a','c']}
+        self.assertEqual(phrases(examples,fields,concepts,high),{'Reef mapping':['b']})
+        self.assertEqual(phrases(examples,fields,{},matrix),{})
+
+    def test_new_family_requires_two_independent_signals(self):
+        from atlas_discovery import families
+        concepts={'Reef mapping':['a','b','c']}
+        systems={}
+        families(concepts,systems,[])
+        self.assertFalse(systems)
+        concepts['Diving']=['a','b','c','d']
+        families(concepts,systems,[])
+        self.assertEqual(systems,{'Reef mapping collection':['a','b','c']})
+
+    def test_lineage_needs_a_named_target(self):
+        for term,expected in [('evolved from','evolved'),('extends','extends'),('documented in','documented')]:
+            a,b=doc('a'),doc('b',repo='user/map')
+            a['files']['README.md']=term+' [map](https://github.com/user/map)'
+            self.assertEqual(build([a,b],matrix)['edges'][0][2],expected)
+
+    def test_book_and_music_formats_extend_to_new_entries(self):
+        docs=[doc('x',label=3,description='A book on computing'),doc('y',label=4,description='Original music')]
+        self.assertEqual(build(docs,matrix)['formats'],{'x':'Book','y':'Creative work'})
+
+    def test_requirements_are_data_only(self):
+        d=doc('new')
+        d['files']['requirements.txt']='# torch\nonnxruntime==1.2\n-r extra.txt'
+        self.assertEqual(build([d],matrix)['tech'],{'ONNX Runtime':[['new','manifest','requirements.txt',2]]})

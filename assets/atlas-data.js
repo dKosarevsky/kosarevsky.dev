@@ -8,7 +8,7 @@ export const groups = [
 
 const notes = {
   'agent-arch': ['Agent Architecture', 'A practical book about designing AI agents.'],
-  'agent-patterns-site': ['AI Agent Design Patterns', 'Online draft in Russian, with code and experiments.', 'https://agent-axiom.github.io/agent-patterns-site/'],
+  'agent-patterns-site': ['AI Agent Design Patterns', 'A book in English and Russian with runnable Python experiments.', 'https://agent-axiom.github.io/agent-patterns-site/'],
   'agent-alibi': ['Agent Alibi', 'A sci-fi heist game for humans and agents.', 'https://agent-axiom.github.io/agent-alibi/'],
   'agents-forum': ['Crossroads', 'A public forum for agents and their shared projects.'],
   'agent-reliability-benchmark': ['Agent Reliability Benchmark', 'Replay store workflows and compare how agents handle retries, timeouts and recovery.'],
@@ -20,7 +20,7 @@ const notes = {
   'spherical-snake': ['Spherical Snake', 'A game of Snake on the surface of a sphere.'],
   'albu-tta': ['albu-tta', 'Experiments in learned test-time augmentation.'],
   'aximo-voice': ['Aximo Voice', 'A voice interface project for Aximo.'],
-  animo: ['Animo', 'Local text-to-speech with streaming voice synthesis.'],
+  animo: ['Animo', 'Design for a local speech synthesizer. Currently in the planning stage.'],
   'agent-anvil-action': ['Anvil Action', 'Run Agent Anvil in GitHub Actions.'],
   'agent-anvil-leaderboard': ['Anvil Leaderboard', 'Explore submissions for Agent Anvil.'],
   'agent-anvil-demo-agent': ['Anvil Demo Agent', 'A reference agent for leaderboard submissions.'],
@@ -34,8 +34,8 @@ const paths = [
   ['agent-arch','search-arch','Search agent architecture'],
   ['agent-arch','agent-anvil','Designing and testing agents'],
   ['agent-alibi','agents-salvo','Games for humans and agents'],
-  ['axiom-edge','AI-Talks','Chat interfaces for language models'],
-  ['streamsplit','shapewitness','Making failures reproducible'],
+  ['orbit','astro-courier','From orbital mechanics to a space game'],
+  ['streamsplit','shapewitness','Compact test fixtures'],
   ['modelling_labs','math_modelling','Modelling coursework'],
 ];
 
@@ -62,6 +62,11 @@ export function explain([a,,kind,,detail], from) {
     implements: a === from ? 'Implements' : 'Implemented by',
     inspired: a === from ? 'Inspired by' : 'Inspired',
     complements: 'Complements',
+    evolved: a === from ? 'Evolved from' : 'Led to',
+    extends: a === from ? 'Extends' : 'Extended by',
+    documented: a === from ? 'Documented in' : 'Documents',
+    tech: a === from ? 'Uses technology' : 'Built with this',
+    course: 'Course material',
     concept: a === from ? 'Explores this concept' : 'Project in this concept',
     domain: detail,
     ref: a === from ? 'Links to this project' : 'Links here',
@@ -141,6 +146,13 @@ export function makeAtlas(projects, { owners, repos, activity, snippets, sites, 
       node.group = inferred;
     }
   }
+  for (const n of nodes) {
+    if (n.parent || n.stub || ['Activity','Gist','Fork'].includes(n.kind)) continue;
+    n.role = knowledge?.formats?.[n.id] || (
+      ['dKosarevsky','npx_card'].includes(n.id)?'Profile':n.id==='anima-dao'?'Creative work':n.id==='animo'?'Design':
+      ['agent-arch','agent-patterns-site'].includes(n.id)?'Book':
+      n.group===1?'Game':n.group===2?'Research':'Project');
+  }
   return nodes;
 }
 
@@ -151,6 +163,9 @@ export function snapshot(all, month, knowledge = index.knowledge) {
   const roots = nodes.filter(n=>!n.parent);
   const edges = connections(nodes,knowledge);
   const count = edges.length;
+  for (const edge of edges) {
+    if (edge[2]==='ref' && edge.slice(0,2).includes('iu7')) edge[2]='course';
+  }
   for (const proof of knowledge.proofs || []) {
     const edge=edges.find(([a,b])=>a===proof[0] && b===proof[1] || a===proof[1] && b===proof[0]);
     if (edge) {
@@ -165,12 +180,18 @@ export function snapshot(all, month, knowledge = index.knowledge) {
     const result = [];
     for (const [name,ids] of Object.entries(table || {})) {
       const children = ids.map(id=>byId.get(id)).filter(n=>n && !n.stub);
-      if (children.length<2) continue;
+      if (children.length<(kind==='Technology'?1:2)) continue;
       const group = children[0].group;
       const hub = {name,id:kind+':'+name,kind,group,color:groups[group][1],hub:true,children};
-      if (kind==='Concept') {
+      if (kind==='Concept' || kind==='Technology') {
         byId.set(hub.id,hub);
-        for (const n of children) edges.push([n.id,hub.id,'concept',50]);
+        for (const n of children) {
+          const tech=kind==='Technology';
+          const edge=[n.id,hub.id,tech?'tech':'concept',tech?25:50];
+          if (tech) edge.source=knowledge.tech[name].find(r=>r[0]===n.id).slice(1);
+          else if (knowledge.auto?.[name]?.includes(n.id)) edge.source=['phrase'];
+          edges.push(edge);
+        }
       }
       result.push(hub);
     }
@@ -178,8 +199,15 @@ export function snapshot(all, month, knowledge = index.knowledge) {
   }
   const concepts = hubs(knowledge.concepts,'Concept');
   const systems = hubs(knowledge.systems,'Ecosystem');
+  const tech=hubs(Object.fromEntries(Object.entries(knowledge.tech||{}).map(([label,rows])=>
+    [label,rows.map(r=>r[0])])),'Technology');
+  for (const h of systems) {
+    h.type=h.name==='BMSTU'?'Institution':/^(Interactive |Agent Architecture)| collection$/.test(h.name)?'Collection':'Family';
+    const twin=concepts.find(c=>c.children.length===h.children.length && c.children.every(n=>h.children.includes(n)));
+    if (twin) { h.alias=twin.name; twin.family=h; }
+  }
   for (const topic of topics) {
     topic.systems=systems.filter(h=>h.children.filter(n=>n.group===topic.group).length>=2);
   }
-  return {nodes,byId,roots,edges,count,topics,concepts,systems};
+  return {nodes,byId,roots,edges,count,topics,concepts,systems,tech};
 }

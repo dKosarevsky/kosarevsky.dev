@@ -1,0 +1,150 @@
+"""Bounded term discovery. All embeddings and source inspection stay on the runner."""
+from collections import defaultdict, Counter
+import json
+import re
+
+TECH = {
+    'pip:streamlit':'Streamlit', 'pip:django':'Django', 'cargo:pyo3':'PyO3',
+    'pip:onnxruntime':'ONNX Runtime', 'cargo:ort':'ONNX Runtime', 'npm:onnxruntime-web':'ONNX Runtime',
+    'pip:fastapi':'FastAPI', 'pip:torch':'PyTorch', 'pip:polars':'Polars', 'pip:pydantic':'Pydantic',
+    'npm:three':'Three.js', 'npm:react':'React', 'npm:next':'Next.js', 'pip:numpy':'NumPy',
+    'pip:opencv-python':'OpenCV', 'pip:cv2':'OpenCV', 'pip:albumentationsx':'AlbumentationsX',
+    'pip:scikit-learn':'scikit-learn', 'pip:sklearn':'scikit-learn', 'pip:pytest':'pytest',
+    'pip:mcp':'MCP', 'npm:@modelcontextprotocol/sdk':'MCP', 'pip:fastmcp':'MCP',
+}
+STRUCTURE = {'Dockerfile':'Docker', 'docker-compose.yml':'Docker Compose', 'compose.yaml':'Docker Compose',
+             'compose.yml':'Docker Compose', 'Cargo.toml':'Rust', 'pyproject.toml':'Python',
+             'tsconfig.json':'TypeScript', 'go.mod':'Go', 'manage.py':'Django'}
+LANGUAGES = {'Python','Rust','Go','JavaScript','TypeScript','C++','Fortran','Java','C#','Kotlin','Swift'}
+FILES = {'npm':'package.json','cargo':'Cargo.toml','pip':'pyproject.toml'}
+# Only recognisable public terms can become labels. Suppress stock README phrases.
+STOP = set(('the and this are for with from into that your using used can use our you how its '
+            'project projects package install run build read only local code file files all via '
+            'github githubusercontent docs without example examples default more see text open '
+            'public readme status release workflow license version setup getting started quick start '
+            'python javascript node npm rust main branch command source tool tools action actions '
+            'first repository based line tests test app support agent-axiom axiom kosarevsky dkosarevsky').split())
+
+
+def technologies(docs, imports, manifests, package_line):
+    result = defaultdict(list)
+    for d, modules, packages in zip(docs, imports, manifests):
+        hits = {}
+        language = d.get('language')
+        if language in LANGUAGES:
+            hits[language] = ['language']
+        workflows=sorted(path for path in d['files'] if path.startswith('.github/workflows/'))
+        if workflows:
+            hits['GitHub Actions']=['tree',workflows[0]]
+        for path in sorted(d.get('paths',[])):
+            if path in STRUCTURE:
+                hits[STRUCTURE[path]]=['tree',path]
+        for file in ('requirements.txt','scripts/atlas-requirements.txt'):
+            for line,text in enumerate(d['files'].get(file,'').splitlines(),1):
+                match=re.match(r'^\s*([a-zA-Z0-9._-]+)(?=[\[<>=~!;\s]|$)',text)
+                if match and (name:=TECH.get('pip:'+match[1].lower())):
+                    hits[name]=['manifest',file,line]
+        for eco,(_,keys) in sorted(packages.items()):
+            for key in sorted(keys & TECH.keys()):
+                file = FILES[eco]
+                line = package_line(d['files'][file],eco,key.split(':',1)[1])
+                if line:
+                    hits[TECH[key]]=['manifest',file,line]
+        # Some browser applications bundle Three.js from devDependencies.
+        if 'package.json' in d['files']:
+            try:
+                if 'three' in json.loads(d['files']['package.json']).get('devDependencies',{}):
+                    hits['Three.js']=['manifest','package.json',package_line(d['files']['package.json'],'npm','three')]
+            except (ValueError,TypeError,AttributeError,RecursionError):
+                pass
+        for key in sorted(modules.keys() & TECH.keys()):
+            file,line=next(iter(modules[key].items()))
+            hits[TECH[key]]=['import',file,line]
+        for name,value in sorted(hits.items()):
+            result[name].append([d['id'],*value])
+    return dict(sorted(result.items()))
+
+
+def phrases(docs, fields, concepts, similarity):
+    """Rank repeated title/intro/README bigrams by their E5 proximity to the documents.
+    Merge high-confidence synonyms only with lexical or membership support.
+    """
+    candidates = defaultdict(dict)
+    for i,(doc,parts) in enumerate(zip(docs,fields)):
+        for rank,part in enumerate(parts):
+            words=part[:500].split()
+            pairs=Counter(' '.join((a,b)) for a,b in zip(words,words[1:])
+                          if a not in STOP and b not in STOP and a!=b and
+                          re.fullmatch('[a-z]{3,16}',a) and re.fullmatch('[a-z]{3,16}',b))
+            for term,n in pairs.items():
+                candidates[term][i]=max(candidates[term].get(i,0),min(2,n)+2-rank)
+    terms=[t for t,idx in candidates.items() if 2<=len(idx)<=10 and sum(idx.values())>=4]
+    terms=sorted(terms,key=lambda t:(-sum(candidates[t].values()),t))[:36]
+    if not terms:
+        return {}
+    anchors=list(concepts)
+    selected=sorted({i for t in terms for i in candidates[t]})
+    texts=terms+anchors+[' '.join(fields[i])[:720] for i in selected]
+    matrix=similarity(texts)
+    offsets={i:j+len(terms)+len(anchors) for j,i in enumerate(selected)}
+    additions={}
+    for i,term in enumerate(terms):
+        members={docs[x]['id'] for x in candidates[term] if matrix[i][offsets[x]]>=.42}
+        if len(members)<2 or term in ('anima dao','web interface','built around'):
+            continue
+        target=term.capitalize()
+        for j,label in enumerate(anchors):
+            words=set(term.split()) & set(label.lower().split())
+            if label.lower()==term or (matrix[i][len(terms)+j]>=.83 and (words or members.intersection(concepts[label]))):
+                target=label
+                break
+        if target not in concepts:
+            if len(additions)>=8 or any(members<=set(ids) for ids in concepts.values()):
+                continue
+            concepts[target]=[]
+        extra=sorted(members-set(concepts[target]))
+        if extra:
+            concepts[target].extend(extra)
+            additions.setdefault(target,[]).extend(extra)
+    return additions
+
+
+def families(concepts, systems, edges):
+    """A new thematic cluster needs a shared name and an independent second signal."""
+    import networkx as nx
+    assigned={n for group in systems.values() for n in group}
+    shared=Counter()
+    for label,members in concepts.items():
+        ids=sorted(set(members)-assigned)
+        if 2<=len(ids)<=12:
+            for i,a in enumerate(ids):
+                for b in ids[:i]:
+                    shared[a,b]+=1
+    graph=nx.Graph()
+    for (a,b),n in shared.items():
+        if n>=2:
+            graph.add_edge(a,b,weight=n)
+    for a,b,kind,*_ in edges:
+        if a not in assigned and b not in assigned and kind!='stack' and shared[tuple(sorted((a,b),reverse=True))]:
+            graph.add_edge(a,b,weight=2)
+    if not graph.size():
+        return
+    for members in nx.community.louvain_communities(graph,seed=42):
+        if len(members)<3 or nx.density(graph.subgraph(members))<.6:
+            continue
+        labels=[label for label,ids in concepts.items() if members<=set(ids)]
+        if labels:
+            label=min(labels,key=lambda s:(len(concepts[s]),s))
+            systems.setdefault(label+' collection',sorted(members))
+
+
+def formats(docs, fields, groups):
+    result = {}
+    for doc,parts in zip(docs,fields):
+        id=doc['id']
+        text=' '.join(parts[:2])+' '+parts[2][:200]
+        if groups[id]==3 and re.search(r'\b(book|textbook|книга|учебник)\b',text):
+            result[id]='Book'
+        elif groups[id]==4 and re.search(r'\b(music i compose|original music|music album|artist discography)\b',text):
+            result[id]='Creative work'
+    return result

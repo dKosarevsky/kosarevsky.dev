@@ -22,13 +22,20 @@ await Promise.all([...entries, "src/multiverse/scene.js"].map((entry) => stat(pa
 await rm(output, { recursive: true, force: true });
 await mkdir(output, { recursive: true });
 for (const entry of entries) {
-  await cp(path.join(root, entry), path.join(output, entry), { recursive: true, filter: source => !['.DS_Store','atlas-data.js','atlas-view.js'].includes(path.basename(source)) });
+  await cp(path.join(root, entry), path.join(output, entry), { recursive: true, filter: source => !['.DS_Store','atlas-data.js','atlas-view.js','atlas-space.js','atlas-story.js','atlas-flight.js'].includes(path.basename(source)) });
 }
 // Only hashed phases enter the hero, never the project index or classifier.
 const source = await readFile(path.join(output,'assets/atlas-index.js'),'utf8');
-const systems = JSON.parse(/^export const knowledge = (.*);$/m.exec(source)[1]).systems;
-const skies = destinations.map(([name])=>(systems[name]||[]).map(id=>
-  createHash('sha256').update(id).digest().readUInt16BE()/65536));
+const {systems,edges}=JSON.parse(/^export const knowledge = (.*);$/m.exec(source)[1]);
+const phase=id=>createHash('sha256').update(id).digest().readUInt16BE()/65536;
+const skies = destinations.map(([name])=>{
+  const ids=systems[name]||[];
+  return {
+    stars:ids.map(phase),
+    lines:edges.filter(([a,b])=>ids.includes(a) && ids.includes(b)).map(([a,b])=>[ids.indexOf(a),ids.indexOf(b)]),
+    satellites:Object.entries(systems).filter(([label])=>label!==name).map(([label,members])=>[phase(label),members.length])
+  };
+});
 await build({
   define: {__ATLAS_SKIES__:JSON.stringify(skies)},
   entryPoints: [path.join(root, "src/multiverse/scene.js")],
@@ -44,21 +51,22 @@ await build({
 });
 // Keep the scheduled comparison index byte-identical. Only compress executable modules.
 await build({
-  entryPoints:['atlas.js','atlas-explore.js'].map(file=>path.join(root,'assets',file)),
+  entryPoints:['atlas.js','atlas-panel.js','atlas-explore.js'].map(file=>path.join(root,'assets',file)),
   outdir:path.join(output,'assets'),
-  external:['./atlas-index.js','./atlas-explore.js'],
+  external:['./atlas-index.js','./atlas-panel.js','./atlas-explore.js'],
   bundle:true, format:'esm', target:'es2022', minify:true,
 });
 // One content revision keeps HTML and the complete lazy module graph in sync.
 const hash = createHash("sha256");
-for (const name of ["app.js", "projects.js", "atlas.js", "atlas-index.js", "atlas-explore.js", "multiverse.js", "multiverse-scene.js", "style.css", "hero/multiverse-poster.webp"]) {
+for (const name of ["app.js", "projects.js", "atlas.js", "atlas-index.js", "atlas-panel.js", "atlas-explore.js", "multiverse.js", "multiverse-scene.js", "style.css", "hero/multiverse-poster.webp"]) {
   hash.update(name + "\0").update(await readFile(path.join(output, "assets", name)));
 }
 const revision = hash.digest("hex").slice(0, 12);
 const versionedReferences = {
   "index.html": ["./assets/app.js", "./assets/style.css", "./assets/hero/multiverse-poster.webp"],
   "assets/app.js": ["./projects.js", "./multiverse.js", "./atlas.js"],
-  "assets/atlas.js": ["./atlas-index.js", "./atlas-explore.js"],
+  "assets/atlas.js": ["./atlas-index.js", "./atlas-panel.js"],
+  "assets/atlas-panel.js": ["./atlas-explore.js"],
   "assets/multiverse.js": ["./multiverse-scene.js"],
 };
 for (const [file, references] of Object.entries(versionedReferences)) {

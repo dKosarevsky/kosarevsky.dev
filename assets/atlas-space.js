@@ -1,0 +1,222 @@
+// Seeded geometry, no textures or dependencies. The only moving stars with
+// bright cores are actual projects. Background dust never creates graph edges.
+const PI=Math.PI, tau=2*PI;
+const noise=i=>(Math.sin(i*17.71+1.21)*31527.96%1+1)%1;
+const seed=s=>[...s].reduce((a,c)=>(Math.imul(a,31)+c.codePointAt(0))>>>0,7);
+const clamp=(v,a,b)=>Math.min(b,Math.max(v,a));
+const palette=['#a6a5ff','#72e3fc','#ffaf72','#c8ff64','#66ebc0','#ff93ce','#ffdb88','#72aaff'];
+
+// Each project has one home on this overview. Additional memberships stay in the index.
+export function galaxies(graph,month) {
+  const assigned=new Set(), homes=new Map(), sky=[];
+  const latest=month||graph.roots.reduce((m,n)=>n.role && n.dates?.[1]>m?n.dates[1]:m,'');
+  function add(hub) {
+    const children=hub.children.filter(n=>!assigned.has(n.id) && !n.stub);
+    if (!children.length) return;
+    const id=hub.id;
+    const color=({'Interactive Games':'#9abfff','Interactive research':'#ffb05c','Agent Anvil':'#c8ff64'})[hub.name] || palette[seed(id)%palette.length];
+    const g={...hub,color,children,stars:[]};
+    for (const n of children) {
+      homes.set(n.id,g);
+      assigned.add(n.id);
+      const activity=n.dates?.[2]?.[latest]||0;
+      g.stars.push({n,key:seed(n.id),born:!!latest && n.dates?.[0]===latest,power:Math.min(1,Math.log2(activity+1)/5)});
+    }
+    sky.push(g);
+  }
+  for (const h of graph.systems) add(h);
+  for (const [name,sets] of [['Independent AI',[0]],['Lab & studio',[1,2,3,4]],['Engineering',[5,6,7]]]) {
+    add({id:'Sky:'+name,name,kind:'Region',group:sets[0],hub:true,
+      children:graph.roots.filter(n=>n.role && sets.includes(n.group))});
+  }
+  const bridges=new Map();
+  const connect=(a,b,label)=>{
+    const x=homes.get(a),y=homes.get(b);
+    if (!x || !y || x===y) return;
+    const key=[x.id,y.id].sort().join('|');
+    if (!bridges.has(key)) bridges.set(key,[x,y,label]);
+  };
+  for (const [a,b] of graph.edges.slice(0,graph.count)) connect(a,b,'Direct link');
+  for (const c of graph.concepts) for (const n of c.children.slice(1)) connect(c.children[0].id,n.id,c.name);
+  graph.sky=sky;
+  graph.bridges=[...bridges.values()];
+  return graph;
+}
+
+function spiral(color,key) {
+  const layer=document.createElement('canvas');
+  layer.width=layer.height=320;
+  const c=layer.getContext('2d');
+  c.translate(160,160);
+  c.globalCompositeOperation='lighter';
+  const arms=2+key%3;
+  for(let i=0;i<2600;i++) {
+    const d=noise(i+key)**1.6;
+    const a=d*6.7+i%arms*tau/arms+noise(i+13)*(.5+d*.3);
+    const x=d*141*Math.cos(a)+(noise(i*3)-.5)*28;
+    const y=d*141*Math.sin(a)+(noise(i*7)-.5)*28;
+    const r=i%9?noise(i+5)*1.8:5+noise(i)*16;
+    c.fillStyle=i%6?color:'#fff';
+    c.globalAlpha=(1-d*.72)*(i%9?.52:.026);
+    c.beginPath();c.arc(x,y,r,0,tau);c.fill();
+  }
+  return layer;
+}
+
+export function createSky(canvas,select) {
+  const ctx=canvas.getContext('2d',{alpha:false});
+  if (!ctx) return null;
+  let graph,w,h,frame=0,last=0,t=0,visible=true,moving=false,hot,drag,turn=0,pitch=0,flight;
+  let hits=[];
+  const layers=new Map();
+  const hint=canvas.parentNode.querySelector('.atlas-hint');
+  function request() {
+    if (!frame && !canvas.hidden && visible && !document.hidden) frame=requestAnimationFrame(draw);
+  }
+  function light(x,y,size,color,alpha=1) {
+    const g=ctx.createRadialGradient(x,y,0,x,y,size);
+    for (const [r,v] of [[0,'ff'],[.12,'ac'],[.45,'30'],[1,'00']]) g.addColorStop(r,color+v);
+    ctx.globalAlpha=alpha;ctx.fillStyle=g;ctx.fillRect(x-size,y-size,size*2,size*2);
+    ctx.globalAlpha=1;
+  }
+  function star(x,y,r,color,power,born) {
+    light(x,y,r*(5+power*3),color,.74);
+    ctx.fillStyle='#fff';ctx.beginPath();ctx.arc(x,y,r,0,tau);ctx.fill();
+    if (born || power>.75) {
+      const length=r*(5+Math.sin(t*3));
+      ctx.fillStyle=color+'99';ctx.fillRect(x-length,y-.5,length*2,1);ctx.fillRect(x-.5,y-length,1,length*2);
+    }
+  }
+  function draw(now) {
+    frame=0;
+    if (!graph || !w || !h || !visible || canvas.hidden || document.hidden) return;
+    if (moving && now-last<32 && !drag) return request();
+    const dt=last && moving?Math.min(.065,(now-last)/1000):0;
+    t+=dt; last=now;
+    ctx.fillStyle='#050810';ctx.fillRect(0,0,w,h);
+    hits=[];
+    for (let i=0;i<520;i++) {
+      const z=noise(i+123);
+      const x=((noise(i)+turn*z*.08)%1+1)%1*w,y=noise(i+79)*h+pitch*z*20;
+      ctx.fillStyle=i%4?'#9cb6f9':'#fff';
+      ctx.globalAlpha=.08+.45*z+.07*Math.cos(t+i);
+      ctx.fillRect(x,y,.4+z,.4+z);
+    }
+    ctx.globalAlpha=1;
+    if (flight) {
+      flight.tick(ctx,w,h,dt,light,star,spiral);
+      if (flight?.playing && moving) request();
+      return;
+    }
+    const {sky,bridges}=graph;
+    const cols=clamp(Math.round(Math.sqrt(sky.length*w/h*.86)),w<440?2:3,Math.max(3,Math.floor(w/138)));
+    const rows=Math.ceil(sky.length/cols)||1;
+    const cw=w/cols,ch=(h-86)/rows;
+    const radius=Math.max(9,Math.min(cw*.43,ch*.53));
+    const positions=new Map();
+    for (const [i,g] of sky.entries()) {
+      const key=seed(g.id),depth=noise(key);
+      const x=cw*((i%cols)+.5+(cols-Math.min(cols,sky.length-Math.floor(i/cols)*cols))/2)
+        +cw*(Math.sin(turn+key+t*.09)*.055+(noise(key+1)-.5)*.12);
+      const y=31+ch*(Math.floor(i/cols)+.44+Math.cos(key+t*.13)*.047+pitch*(depth-.5)*.2);
+      positions.set(g,{g,key,x,y,r:radius*(.82+.18*depth)*(hot===g?1.14:1)});
+    }
+    for (const [a,b] of bridges) {
+      const p=positions.get(a),q=positions.get(b);
+      const active=hot===a||hot===b;
+      ctx.strokeStyle=a.color+(active?'af':hot?'0b':'34');
+      const mx=(p.x+q.x)*.5+(p.y-q.y)*.17,my=(p.y+q.y)*.5+(q.x-p.x)*.17;
+      ctx.beginPath();ctx.moveTo(p.x,p.y);ctx.quadraticCurveTo(mx,my,q.x,q.y);ctx.stroke();
+      const f=(noise(p.key)+t*.115)%1,u=1-f;
+      light(u*u*p.x+2*u*f*mx+f*f*q.x,u*u*p.y+2*u*f*my+f*f*q.y,active?6:2,a.color);
+    }
+    for (const {g,x,y,key,r} of positions.values()) {
+      if (layers.size>36) layers.delete(layers.keys().next().value);
+      if (!layers.has(g.id)) layers.set(g.id,spiral(g.color,key));
+      ctx.save();ctx.translate(x,y);ctx.rotate(noise(key+4)*1.9-1+turn*.2);
+      ctx.scale(1,.46+.17*Math.sin(key+pitch));
+      ctx.rotate(t*.065+turn);
+      ctx.drawImage(layers.get(g.id),-r,-r,2*r,2*r);
+      light(0,0,r*.52,g.color,.65);
+      for (const {key:k,power,born} of g.stars) {
+        const a=noise(k+315)*tau+t*(.09+noise(k)*.18),d=r*(.18+.62*noise(k));
+        const sx=Math.cos(a)*d,sy=Math.sin(a)*d;
+        ctx.save();ctx.translate(sx,sy);ctx.rotate(-t*.065-turn);ctx.scale(1,1.7);
+        star(0,0,1.35+power+(born?1:0),g.color,power,born);
+        ctx.restore();
+      }
+      ctx.restore();
+      const size=w<550?10:12;
+      ctx.font='550 '+size+'px system-ui';
+      ctx.textBaseline='middle';ctx.textAlign='center';
+      const width=Math.min(cw-3,ctx.measureText(g.name).width+16);
+      const top=y+Math.min(ch*.31,r*.61)-4;
+      const left=clamp(x-width/2,1,w-width-1);
+      ctx.fillStyle='#060b15e6';ctx.beginPath();ctx.roundRect(left,top,width,21,6);ctx.fill();
+      ctx.fillStyle=hot===g?'#fff':g.color;ctx.fillText(g.name,left+width/2,top+10.5,width-9);
+      hits.push({g,x,y,r,left,width,top});
+    }
+    if (moving) request();
+  }
+  function resize() {
+    w=canvas.clientWidth;h=canvas.clientHeight;
+    const dpr=Math.min(1.6,devicePixelRatio||1);
+    canvas.width=w*dpr;canvas.height=h*dpr;
+    ctx.setTransform(dpr,0,0,dpr,0,0);
+    request();
+  }
+  if ('ResizeObserver' in window) new ResizeObserver(resize).observe(canvas);
+  else window.addEventListener('resize',resize);
+  if ('IntersectionObserver' in window) new IntersectionObserver(entries=>{
+    visible=entries.at(-1).isIntersecting;
+    if (visible) request();
+  }).observe(canvas);
+  document.addEventListener('visibilitychange',request);
+  const pick=e=>hits.find(({x,y,r,left,width,top})=>
+    Math.hypot(x-e.offsetX,y-e.offsetY)<r*.69 || (e.offsetX>=left && e.offsetX<=left+width && e.offsetY>=top && e.offsetY<top+21))?.g;
+  canvas.onpointerdown=e=>{
+    if (flight || e.button || drag) return;
+    canvas.setPointerCapture(e.pointerId);
+    drag={x:e.clientX,y:e.clientY,turn,pitch,id:e.pointerId};
+  };
+  canvas.onpointermove=e=>{
+    if (flight) return;
+    if (drag) {
+      const x=e.clientX-drag.x,y=e.clientY-drag.y;
+      drag.moved ||= Math.hypot(x,y)>5;
+      turn=drag.turn+x*.012; pitch=clamp(drag.pitch+y*.012,-1,1);
+      hot=null;
+    } else hot=pick(e);
+    canvas.style.cursor=hot?'pointer':'grab';request();
+  };
+  canvas.onpointerup=e=>{
+    if (drag?.id!==e.pointerId) return;
+    const g=!drag.moved && pick(e);
+    drag=null;
+    if (g) select(g);
+  };
+  canvas.onpointercancel=()=>drag=null;
+  canvas.onpointerleave=()=>{hot=null;request();};
+  canvas.onkeydown=e=>{
+    if (flight) return;
+    if (['Enter','+','='].includes(e.key)) select(hot||graph.sky[0]);
+    else if (e.key.startsWith('Arrow')) {
+      const dir=/Right|Down/.test(e.key)?1:-1;
+      hot=graph.sky[(graph.sky.indexOf(hot)+dir+graph.sky.length)%graph.sky.length];
+      hint.textContent=hot?.name||'';
+      request();
+    } else return;
+    e.preventDefault();
+  };
+  return {
+    show(next,trip) {
+      graph=next;flight=trip;canvas.hidden=false;hot=drag=null;
+      hint.textContent=trip?'Flight in progress':'Drag to orbit · Select a galaxy';
+      resize();
+    },
+    hide(){canvas.hidden=true;flight=null;},
+    focus(g){hot=g;request();},
+    current(){return hot||graph.sky[0];},
+    setMotion(on){moving=on;last=0;request();},
+  };
+}

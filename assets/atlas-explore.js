@@ -1,11 +1,22 @@
+// Evidence confidence and editorial value are independent. Generic technologies
+// are a last resort, never an easy shortcut through a language or an archive.
+export function cost([a,b,kind,weight]) {
+  if (kind==='course') return 124;
+  if (kind==='tech') return 310;
+  if (kind==='stack') return 145;
+  if (a==='agent-patterns-site' && b==='agent-arch' || b==='agent-patterns-site' && a==='agent-arch') return 55;
+  return 150-weight;
+}
+
 // Positive costs favor short, well-sourced walks. Concept hops remain possible.
 export function routesFrom(edges,start) {
   const neighbors = new Map(), paths = new Map([[start,[start]]]);
-  for (const [a,b,,weight] of edges) {
+  for (const edge of edges) {
+    const [a,b]=edge;
     if (!neighbors.has(a)) neighbors.set(a,[]);
     if (!neighbors.has(b)) neighbors.set(b,[]);
-    neighbors.get(a).push([b,150-weight]);
-    neighbors.get(b).push([a,150-weight]);
+    neighbors.get(a).push([b,cost(edge)]);
+    neighbors.get(b).push([a,cost(edge)]);
   }
   const costs = new Map([[start,0]]), pending = new Set([start]);
   while (pending.size) {
@@ -36,7 +47,8 @@ export function unexpected(graph,index,origin) {
   let fallback;
   for (let i=0;i<starts.length;i++) {
     const first=starts[(index+i)%starts.length];
-    const paths=routesFrom(edges,first.id);
+    // Languages can connect two arbitrary projects. Discover via meaning first.
+    const paths=routesFrom(edges.filter(e=>e[2]!=='tech'),first.id);
     const choices=[];
     for (const end of pool) {
       const path=paths.get(end.id);
@@ -49,6 +61,10 @@ export function unexpected(graph,index,origin) {
     }
     choices.sort((a,b)=>b.score-a.score);
     if (choices.length) return choices[origin ? index%choices.length : 0].path;
+  }
+  if (!fallback && origin) {
+    const paths=routesFrom(edges,origin.id);
+    fallback=pool.map(n=>paths.get(n.id)).find(p=>p && p.length>=3 && p.length<=7);
   }
   return fallback || [];
 }
@@ -67,17 +83,22 @@ export function why(panel,edge,byId,el) {
     const verb={
       depends:'declares a dependency on',optional:'can use an optional component from',
       imports:'imports code from',ref:'links to',uses:'uses',complements:'complements',
+      evolved:'evolved from',extends:'extends',documented:'is documented in',
       implements:'implements',part:'is part of',inspired:'draws inspiration from',
     }[kind];
     const reason=verb ? x+' '+verb+' '+y :
       kind==='stack' ? 'Both projects list '+detail+' as a dependency' :
       kind==='domain' ? 'I paired these projects around a shared idea — '+detail :
+      kind==='tech' ? x+' uses '+y :
+      kind==='course' ? x+' links to '+y+' in the BMSTU course archive' :
       kind==='concept' ? x+' explores '+y :
       'E5 matched their descriptions'+(detail?' around '+detail:'');
-    const tag=verb?'Source-backed':kind==='similar'?'Inferred':kind==='domain'?'Handpicked':kind==='stack'?'Shared package':'Shared topic';
-    if (last!==reason) panel.append(el('p',reason+'.'),el('small',tag+(kind==='concept'?'':' · strength '+weight+'/100')));
+    const tag=kind==='tech'?({tree:'Repository file · '+edge.source[1],language:'GitHub language',import:'Code import',manifest:'Package manifest'})[edge.source[0]]:
+      edge.source?.[0]==='phrase'?'Shared phrase · E5':verb || kind==='course'?'Source-backed':kind==='similar'?'Inferred':kind==='domain'?'Handpicked':kind==='stack'?'Shared package':'Shared topic';
+    if (last!==reason) panel.append(el('p',reason+'.'),el('small',tag+(['concept','tech'].includes(kind)?'':kind==='domain'?' · suggested reading':' · evidence '+weight+'/100')));
     last=reason;
-    if (kind==='stack') { proof(a,line,left); proof(b,line,right); }
+    if (kind==='tech') proof(a,edge.source[1],edge.source[2]);
+    else if (kind==='stack') { proof(a,line,left); proof(b,line,right); }
     else proof(a,detail,line);
   }
 }

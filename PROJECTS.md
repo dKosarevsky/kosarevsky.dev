@@ -66,7 +66,7 @@ Recheck the current state, public access and destination before adding it to the
 
 ## Project atlas
 
-The About map is a separate, searchable index. The selected-work filters stay curated. The atlas groups projects by topic and keeps a project’s site, package and public code together. A fork is marked as a fork. Select a project to inspect the reason for each connection. Find a path minimizes the total cost of a route in either direction. Each step costs 150 minus its evidence strength. Explore unexpected connections favors routes across disciplines with two to six real steps. Topic membership alone never creates a path.
+The About map is a separate, searchable index. The selected-work filters stay curated. The atlas groups projects by topic and keeps a project’s site, package and public code together. A fork is marked as a fork. Select a project to inspect the reason for each connection. Find a path minimizes the total cost of a route in either direction. Most steps cost 150 minus the evidence weight. Course indexes, generic technology and shared packages have separate penalties. An editorial preference connects the two books. Explore unexpected connections favors routes across disciplines with two to six real steps. Topic membership alone never creates a path.
 
 ### Automated updates
 
@@ -76,7 +76,7 @@ The public GitHub inputs are owner repositories of dKosarevsky, agent-axiom and 
 
 ### Semantic graph
 
-The runner reads descriptions, public GitHub topics, root README.md, package.json, pyproject.toml, Cargo.toml, action.yml or action.yaml and up to 12 workflow files per public repository. With the built-in GitHub token it uses the Git tree API to find workflows, up to ten coursework reports and up to five Python, JavaScript or Rust files per project. The sample prioritizes entry points. Python AST and Tree-sitter extract static imports from the sample. A package match requires a unique local package name. Anonymous local refreshes check root files only. It also reads headings and introductory text from approved project sites. Each document is capped at 64 KiB. Raw text requests use no credentials. The runner never installs project dependencies or executes code from those sources.
+The runner reads descriptions, public GitHub topics, root README.md, Python requirements, package.json, pyproject.toml, Cargo.toml, action.yml or action.yaml and up to 12 workflow files per public repository. With the built-in GitHub token it uses the Git tree API to find workflows, up to ten coursework reports and up to five Python, JavaScript or Rust files per project. The sample prioritizes entry points. Python AST and Tree-sitter extract static imports from the sample. A package match requires a unique local package name. Anonymous local refreshes check root files only. It also reads headings and introductory text from approved project sites. Each document is capped at 64 KiB. Raw text requests use no credentials. The runner never installs project dependencies or executes code from those sources.
 
 Quantized [multilingual E5 small](https://huggingface.co/Xenova/multilingual-e5-small) runs on CPU via ONNX Runtime after checksum verification. The runner retains the tokenizer and weights. No inference service is called. Text keeps its original script. Each new repository or independent site gets a topic from domain terms, the seven topic descriptions and reviewed examples. Uncertain matches land in Open source. Existing editorial labels remain authoritative. Forks, gists and external activity stay separate.
 
@@ -88,7 +88,15 @@ Semantic zoom moves from topics to families, projects and evidence. Zoom out ret
 
 Replay my journey includes creation and latest push months for public GitHub repositories (including forks) and creation and update months for public gists. For original repositories, up to 100 recent default-branch commits add monthly activity counts from the creation month onwards. Playback starts on demand, takes about 40 seconds and pauses offscreen. The slider works with motion disabled. Each frame restricts today's graph to projects already created by that month. It cannot reconstruct past versions of individual links, earlier pushes or historic visibility. Undated items and external activity appear at Present.
 
-The browser gets a static index and lazy Canvas 2D code. Routes and explanations load on demand. The distribution check caps their combined compressed size at 20 KiB. No embeddings, raw documents or model files ship to visitors.
+### Living universe
+
+The default view paints one procedural galaxy per ecosystem plus thematic regions for independent work. A bright star represents a project with a single home in this view. Its intensity uses monthly activity and its flare marks the creation month. Dim dust is decorative. Inter-galaxy arcs summarize direct links and shared concepts. Hub membership alone cannot create a path. The three portal scenes receive compact positions and sizes for the background galaxies and actual internal pairs for their constellations.
+
+Tech groups use language metadata, repository layout, imports and dependency files. Search also matches members of a concept or technology. Why connected? names the source and links to the line when available. Discovery prefers paths without technology hops. Fly this route follows each selected step with perspective projection and manual controls. Reduced motion disables autoplay. My story groups projects by their first observed repository dates and includes an author profile and an institution. Milestones reflect this index, not personal release dates. New books and creative works can be detected from descriptions. Explicit phrases in a source document are required for lineage, extensions and documentation links.
+
+The build compares recurring English two-word phrases against their source documents and existing labels using E5. Each candidate needs at least two supporting projects. Synonym merging requires lexical or membership support. A second community pass checks unassigned clusters for shared concepts plus independent connections. GitHub Actions reports changes to the public inventory and memberships. Reviewed terms remain available where documents are sparse.
+
+The initial Canvas map and full index must stay under 20 KiB gzip. The close-up renderer, search, chapters and flight module load on interaction with a 15 KiB cap. Route calculation and explanations load separately under 10 KiB. The combined cap is 35 KiB. No embeddings, raw documents or model files ship to visitors.
 
 For a full local refresh test use Node 22+ and a Python 3.12 virtual environment.
 

@@ -44,6 +44,15 @@ for (const [a,b,kind,,file,line] of [...knowledge.edges,...knowledge.proofs]) {
     assert.ok(/^(?:(?:[\w-]+\/){0,4}[\w-]+\.(?:rs|js|mjs|py|md)|README\.md|pyproject\.toml|package\.json|Cargo\.toml|action\.ya?ml|\.github\/workflows\/[\w.-]+\.ya?ml)$/.test(file));
   }
 }
+for (const rows of Object.values(knowledge.tech)) {
+  assert.equal(new Set(rows.map(r=>r[0])).size,rows.length);
+  for (const [id,signal,file,line] of rows) {
+    assert.ok(atlasIds.has(id) && !knowledge.stubs.includes(id));
+    assert.ok(['language','tree','manifest','import'].includes(signal));
+    if (file) assert.ok(/^[\w./-]+$/.test(file) && !file.includes('..') && !file.startsWith('/'));
+    if (signal==='import' || signal==='manifest') assert.ok(file && Number.isInteger(line) && line>0);
+  }
+}
 for (const table of [knowledge.concepts,knowledge.systems]) {
   for (const ids of Object.values(table)) {
     assert.equal(new Set(ids).size,ids.length);
@@ -52,7 +61,7 @@ for (const table of [knowledge.concepts,knowledge.systems]) {
 }
 for (const [a,b,kind,weight] of connections(atlas)) {
   assert.ok(atlasIds.has(a) && atlasIds.has(b) && a!==b);
-  assert.ok(['ref','imports','uses','optional','depends','domain','part','complements','implements','inspired','stack','similar'].includes(kind) && weight>0 && weight<=100);
+  assert.ok(['course','evolved','extends','documented','ref','imports','uses','optional','depends','domain','part','complements','implements','inspired','stack','similar'].includes(kind) && weight>0 && weight<=100);
 }
 assert.deepEqual(owners, ['dKosarevsky','agent-axiom','Absolentia']);
 assert.ok(owners.every((_,i) => repos.some(([owner]) => owner === i)));

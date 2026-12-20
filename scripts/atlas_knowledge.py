@@ -1,6 +1,7 @@
 """Infer topics and explainable, bounded links from public project evidence."""
 from collections import Counter
 from atlas_imports import import_index
+from atlas_discovery import technologies, phrases, families, formats
 from html.parser import HTMLParser
 import json
 import re
@@ -245,13 +246,29 @@ def build(docs, similarity):
                 explicit.append(['ajpegli','google/jpegli','uses',97,'README.md',readme.count('\n',0,hit.start())+1])
     if 'Albumentations' in systems and any(e[1]=='albumentations-team/AlbumentationsX' for e in explicit):
         systems['Albumentations'].insert(0,'albumentations-team/AlbumentationsX')
+    tech = technologies(docs, imports, manifests, package_line)
+    # Keep enrichment out of the pair scorer: matching a runtime is not a relationship.
+    for label, (ids,rule) in ENRICH.items():
+        hits = memberships(docs,fields,{label:(ids,rule)}).get(label,[])
+        members = list(dict.fromkeys(concepts.get(label,[])+hits))
+        if len(members)>1:
+            concepts[label]=members
+    # Promote narrow domain signals to concepts. Generic languages remain filters.
+    for tool, label in [('PyO3','Rust & Python'),('AlbumentationsX','Image augmentation'),
+                        ('OpenCV','Image processing'),('FastAPI','Web APIs'),('PyTorch','Deep learning')]:
+        ids=list(dict.fromkeys(concepts.get(label,[])+[r[0] for r in tech.get(tool,[])]))
+        if len(ids)>1:
+            concepts[label]=ids
+    auto = phrases(docs,fields,concepts,similarity)
+    families(concepts, systems, explicit+selected)
     return {'topics':topics,'edges':explicit+selected,'proofs':proofs,'stubs':stubs,
+            'tech':tech,'auto':auto,'formats':formats(docs,fields,topics),
             'concepts':concepts,'systems':systems}
 
 
 # Block weak shortcuts and false positives, but allow future explicit evidence.
 REVIEWED_OUT = {frozenset(pair.split()) for pair in (
-    'orbit parallel-worlds','yu parallel-worlds','yu geniza','blackhole orbit','blackhole kosarevsky.dev',
+    'animadao-core aif-core','axiom-edge AI-Talks','orbit parallel-worlds','yu parallel-worlds','yu geniza','blackhole orbit','blackhole kosarevsky.dev',
     'legato anima-dao','legato music-fest','agent-arch agent-reliability-benchmark',
     'axiom-prompt-lab agent-anvil','axiom-lct-fsp agents-forum', 'web-dev modelling_labs', 'axiom-prompt-lab AI-Talks',
     'axiom-prompt-lab axiom', 'axiom-prompt-lab axiom-edge', 'anima-dao animo',
@@ -314,7 +331,8 @@ def reference(src, target, manifest, deps, names, source):
     file = 'README.md'
     if file not in src['files']:
         return
-    for phrase, kind in [('inspired by|вдохновлён','inspired'),('implements?','implements'),
+    for phrase, kind in [('evolved from|grew out of|successor to','evolved'), ('extends|extension of','extends'),
+                         ('documented in|documentation in','documented'), ('inspired by|вдохновлён','inspired'),('implements?','implements'),
                          ('part of','part'), (r'\buvx|install|dependency|dependencies|^run |using ','uses')]:
         match = edge(kind,97,file,r'(?:'+phrase+r').{0,170}'+url)
         if match:
@@ -333,7 +351,7 @@ def reference(src, target, manifest, deps, names, source):
 # Controlled vocabulary keeps labels succinct, avoids exposing raw source text.
 # Reviewed examples supplement sparse, old repositories. New matches need no ID entry.
 CONCEPTS = {
-    'Language models': ('fortran axiom-edge AI-Talks',r'language model|языков\w* модел'),
+    'Language models': ('fortran axiom-edge AI-Talks agent-reliability-benchmark',r'language model|языков\w* модел'),
     'Agent design': ('agent-arch agent-patterns-site herdr search-arch axiom',r'agent (?:architecture|design|workflows)|архитектур\w* агент'),
     'Agent evaluation': ('agent-reliability-benchmark agent-anvil agent-anvil-action agent-anvil-demo-agent agent-anvil-leaderboard',r'agent eval|оценк\w* агент'),
     'Agent reliability': ('agent-anvil agent-reliability-benchmark agent-arch',r'agent reliability|надёжност\w* агент'),
@@ -347,28 +365,48 @@ CONCEPTS = {
     'Dependency analysis': ('AnimaDao animadao-core animadao-action',r'dependency health|dependency analysis|анализ зависимост'),
     'Music': ('anima-dao legato',r'\b(?:music composition|songs|violin|музык\w*)\b'),
     'Agent games': ('agent-alibi agents-salvo',r'agent mode|human and ai player'),
-    'Data pipelines': ('dtc-de aqualisys',r'data pipeline|data engineering|\betl\b'),
+    'Data pipelines': ('airflow-s dtc-de',r'data pipeline|data engineering|\betl\b'),
     'Browser games': ('a-move-ago agents-salvo agent-alibi zero-corpus auric astro-courier absolutkus td',r'browser game|браузерн\w+ игр'),
     'Puzzle & strategy': ('a-move-ago agents-salvo td',r'chess|puzzle game|tower defense'),
     'Narrative worlds': ('zero-corpus future agent-alibi',r'branching narrative|сюжетн\w+ хоррор'),
     'Arcade games': ('spherical-snake astro-courier auric absolutkus td',r'arcade game|platformer'),
     'Chinese culture': ('yu cha keys-214',r'kangxi|yunnan|китайск\w+ культур'),
     'Interactive visualization': ('blackhole orbit parallel-worlds kosarevsky.dev',r'interactive visualization|интерактивн\w+ визуализац'),
-    'Computer vision': ('bmstu_BGQW zebrate ajpegli opencv_labs albu-mcp albu-tta',r'computer vision|deepfake|cyclegan'),
+    'Computer vision': ('bmstu_BGQW zebrate opencv_labs albu-mcp albu-tta',r'computer vision|deepfake|cyclegan'),
     'Developer productivity': ('lifeboat ignoreimpact herdr axiom',r'developer productivity|coding workflow'),
-    'Rust & Python': ('aif-core animadao-core',r'pyo3|rust bindings for python'),
-    'Data validation': ('shapewitness aqualisys aif aif-core streamsplit',r'data validation|schema inference'),
-    'Django apps': ('dentist edu_blog music-fest',r'\bdjango\b'),
-    'Streamlit apps': ('AI-Talks db_cp spherical-snake zebrate video_downloader music-fest',r'\bstreamlit\b'),
+    'Rust & Python': ('',r'pyo3|rust bindings for python'),
+    'Data validation': ('shapewitness aqualisys',r'data validation|data quality'),
     'Text processing': ('clipy algo',r'text processing|word count'),
     'Programming exercises': ('algo geekbrains jun hw_golang trix web-dev',r'programming exercises|домашние задания курса'),
     'Agent collaboration': ('agents-forum agent-alibi herdr',r'multi agent collaboration|agent collaboration'),
     'Service deployment': ('airflow-s music-fest web-dev',r'deploy with docker compose'),
     'Network programming': ('networks smtp_client highload_server',r'network programming|сетев\w+ программирован'),
     'Data collection': ('parsers video_downloader',r'web scraping|web crawler'),
-    'Data science': ('myODS dtc-de aqualisys',r'data science|exploratory data analysis'),
+    'Data science': ('myODS dtc-de',r'data science|exploratory data analysis'),
     'Deep learning': ('bmstu_BGQW zebrate',r'deep learning|глубок\w+ обучен'),
     'Modelling': ('math_modelling modelling_labs',r'mathematical modelling|математическ\w* моделирован'),
+}
+ENRICH = {
+    'Personal profiles': ('dKosarevsky npx_card kosarevsky.dev',r'personal portfolio|profile readme'),
+    'Python learning': ('py-typing algo trix',r'python (?:typing|exercises|course)'),
+    'Speech recognition': ('aximo aximo-voice',r'speech recognition|speech to text'),
+    'Voice & sound': ('legato animo aximo',r'pitch detection|voice synthesis|speech recognition'),
+    'Generative audio': ('anima-dao animo',r'text to speech|music generation'),
+    'Schema inference': ('aif aif-core',r'schema inference|вывод схем'),
+    'Image augmentation': ('',r'image augmentation|test time augmentation'),
+    'Space simulation': ('orbit astro-courier',r'orbital mechanics|space simulation'),
+    'Interactive storytelling': ('future parallel-worlds zero-corpus yu cha',r'interactive story|guided journeys'),
+    'Multiplayer': ('agent-alibi agents-salvo',r'\bmultiplayer\b'),
+    'Digital humanities': ('geniza parallel-worlds keys-214',r'manuscript fragments|digital humanities'),
+    'Scientific storytelling': ('blackhole orbit yu',r'scientific storytelling'),
+    'Interactive atlases': ('parallel-worlds orbit',r'interactive atlas'),
+    'LLM evaluation': ('laconian axiom-prompt-lab agent-reliability-benchmark',r'llm (?:evaluation|benchmark)'),
+    'Agent tools': ('albu-mcp agent-anvil',r'agent tools|tool using agents'),
+    'Reproducible fixtures': ('shapewitness streamsplit',r'failure fixtures'),
+    'Data engineering': ('dtc-de airflow-s aqualisys',r'data engineering'),
+    'Image decoding': ('ajpegli',r'image decoding|jpeg decoder'),
+    'Parser testing': ('streamsplit',r'parser testing'),
+    'Spacetime geometry': ('blackhole',r'spacetime geometry|wormhole'),
 }
 SYSTEMS = {
     'Agent Architecture': ('agent-arch agent-patterns-site search-arch herdr',r'\bagent architecture book\b'),
@@ -403,7 +441,7 @@ def discover_topics(concepts,docs):
             if re.fullmatch('[a-z]{3,}(-[a-z]{3,}){1,2}',tag) and len(tag)<=23:
                 labels.setdefault(tag,[]).append(doc['id'])
     for tag,ids in sorted(labels.items(),key=lambda item:(-len(item[1]),item[0])):
-        if len(concepts)>=38:
+        if len(concepts)>=52:
             break
         if len(ids)<2 or any(set(ids)<=set(group) for group in concepts.values()):
             continue

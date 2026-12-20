@@ -99,3 +99,14 @@ test('one star and one ray per project in the destination ecosystem', () => {
     assert.ok(group.rotation.y>0);
   } finally { world.dispose(); }
 });
+
+test('the procedural portal uses family sizes and real pair endpoints', () => {
+  const world=createUniverse(0,{stars:[.1,.2,.3],lines:[[0,2]],satellites:[[.5,10],[.7,4]]});
+  try {
+    const group=world.group.getObjectByName('Project constellation');
+    const [points,lines]=group.children.map(c=>c.geometry.attributes.position);
+    assert.equal(lines.count,8);
+    assert.deepEqual(Array.from(lines.array.slice(-3)),Array.from(points.array.slice(-3)));
+    assert.equal(world.group.getObjectByName('Neighbouring galaxies').geometry.attributes.position.count,232);
+  } finally { world.dispose(); }
+});

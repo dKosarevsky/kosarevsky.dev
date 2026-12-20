@@ -200,6 +200,18 @@ export function serialize(data) {
   return Object.entries(data).map(([key,value]) => 'export const ' + key + ' = ' + JSON.stringify(value) + ';\n').join('');
 }
 
+// Compare identifiers only. Never import or evaluate the deployed module.
+export function changes(before,after) {
+  const sets=k=>[Object.keys(k.topics),k.edges.map(([a,b,t])=>[a,b,t].join('|')),
+    Object.keys(k.concepts),Object.keys(k.systems),Object.entries(k.tech||{}).flatMap(([name,rows])=>rows.map(r=>name+'|'+r[0]))].map(a=>new Set(a));
+  const old=sets(before);
+  return sets(after).map((group,i)=>{
+    const previous=old[i];
+    const plus=[...group].filter(x=>!previous.has(x)).length;
+    return [group.size,plus,previous.size+plus-group.size];
+  });
+}
+
 async function main() {
   const {CF_ZONE_ID, CF_DNS_TOKEN, GITHUB_TOKEN, GITHUB_OUTPUT, GITHUB_EVENT_NAME} = process.env;
   let sites = seed.sites;
@@ -235,9 +247,22 @@ async function main() {
   const source = serialize(data);
   if (process.argv.includes('--dry-run')) return;
   await writeFile(new URL('../assets/atlas-index.js',import.meta.url),source);
-  if (GITHUB_EVENT_NAME === 'schedule' && GITHUB_OUTPUT) {
-    const res = await fetch('https://' + domain + '/assets/atlas-index.js', {signal:AbortSignal.timeout(15000)});
-    const changed = !res.ok || (await res.text()) !== source;
+  if (process.env.GITHUB_STEP_SUMMARY || (GITHUB_EVENT_NAME === 'schedule' && GITHUB_OUTPUT)) {
+    let previous='';
+    try {
+      const res=await fetch('https://'+domain+'/assets/atlas-index.js',{signal:AbortSignal.timeout(15000)});
+      if (res.ok) previous=await res.text();
+      const baseline=JSON.parse(/^export const knowledge = (.*);$/m.exec(previous)[1]);
+      const labels=['Projects','Automatic pairs','Concepts','Ecosystems','Technology memberships'];
+      const summary=changes(baseline,data.knowledge).map(([n,plus,minus],i)=>
+        '| '+labels[i]+' | '+n+' | +'+plus+' | −'+minus+' |');
+      if (process.env.GITHUB_STEP_SUMMARY) await appendFile(process.env.GITHUB_STEP_SUMMARY,
+        ['## Atlas changes','| Index | Current | Added | Removed |','|---|---:|---:|---:|',...summary,''].join('\n'));
+    } catch {
+      console.warn('Atlas comparison unavailable. Proceeding with validated inputs.');
+    }
+    if (GITHUB_EVENT_NAME!=='schedule' || !GITHUB_OUTPUT) return;
+    const changed = previous !== source;
     await appendFile(GITHUB_OUTPUT,'changed=' + changed + '\n');
     console.log(changed ? 'Atlas changed' : 'Atlas unchanged, skipping deployment');
   }

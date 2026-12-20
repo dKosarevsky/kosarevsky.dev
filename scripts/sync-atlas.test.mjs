@@ -1,8 +1,11 @@
 import { isStub, sourceFiles } from './atlas-sources.mjs';
-import { route, routesFrom, unexpected } from '../assets/atlas-explore.js';
+import { galaxies } from '../assets/atlas-space.js';
+import { story } from '../assets/atlas-story.js';
+import { camera, flight } from '../assets/atlas-flight.js';
+import { cost, route, routesFrom, unexpected } from '../assets/atlas-explore.js';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { activityMonths, candidate, cloudflare, githubIndex, githubReader, pages, repoRows, serialize } from './sync-atlas.mjs';
+import { changes, activityMonths, candidate, cloudflare, githubIndex, githubReader, pages, repoRows, serialize } from './sync-atlas.mjs';
 import { makeAtlas, connections, groups, explain, snapshot } from '../assets/atlas-data.js';
 import { owners } from '../assets/atlas-index.js';
 import { projects } from '../assets/projects.js';
@@ -176,4 +179,51 @@ test('weighted routes prefer reliable evidence and discovery only walks real edg
     }
   }
   assert.deepEqual(unexpected(graph,0,{id:'isolated'}),[]);
+});
+
+test('technology evidence has a low route priority and never leaks from the future',()=>{
+  const nodes=['a','b','c'].map((id,i)=>({id,group:0,role:'Project',dates:['202'+i+'-01']}));
+  const k={edges:[['a','b','uses',99],['b','c','ref',95]],tech:{Streamlit:[['a','import','app.py',3],['c','language']]}};
+  const past=snapshot(nodes,'2021-01',k);
+  assert.equal(past.tech[0].children.length,1);
+  assert.equal(past.edges.at(-1).source[2],3);
+  assert.deepEqual(route(snapshot(nodes,null,k).edges,'a','c'),['a','b','c']);
+  assert.ok(cost(['a','b','course',96])>cost(['a','b','uses',96]));
+});
+
+test('each star has one home and every time slice contains only existing connections',()=>{
+  const nodes=makeAtlas(projects);
+  const months=new Set(nodes.flatMap(({dates:[a,b,c={}]=[]})=>[a,b,...Object.keys(c)]).filter(Boolean));
+  for (const month of [...months,null]) {
+    const g=galaxies(snapshot(nodes,month),month);
+    const ids=g.sky.flatMap(h=>h.stars.map(s=>s.n.id));
+    assert.equal(ids.length,new Set(ids).size);
+    assert.ok(g.roots.filter(n=>n.role).every(n=>ids.includes(n.id)));
+    assert.ok(g.edges.every(([a,b])=>g.byId.has(a)&&g.byId.has(b)));
+    assert.ok(g.bridges.every(([a,b])=>a!==b && g.sky.includes(a)&&g.sky.includes(b)));
+    for (const h of story(g)) if (h.date && month) assert.ok(h.date<=month);
+  }
+});
+
+test('manual flight does not advance without input, supports stopping and snaps to the correct plane',()=>{
+  assert.deepEqual(camera([[0,0],[1,1]],.5).slice(0,2),[.5,.5]);
+  const ui={caption:{},detail:{},next:{},prev:{},pause:{},refresh(){}};
+  const trip=flight([{name:'A'},{name:'B'}],()=> 'shared concept',()=>[],ui,()=>{},false);
+  assert.equal(trip.playing,false);
+  assert.equal(ui.pause.hidden,true);
+  ui.next.onclick();
+  assert.equal(ui.next.textContent,'Finish');
+  assert.match(ui.caption.textContent,/2 .* B/);
+  ui.prev.onclick();
+  trip.setMotion(true);ui.pause.onclick();
+  assert.equal(trip.playing,true);
+  trip.setMotion(false);
+  assert.equal(trip.playing,false);
+});
+
+test('summary measures the change in links without counting a score change as a new pair',()=>{
+  const before={topics:{a:1},edges:[['a','b','uses',92]],concepts:{},systems:{}};
+  const after={...before,edges:[['a','b','uses',95]],tech:{Go:[['a','language']]}};
+  assert.deepEqual(changes(before,after)[1],[1,0,0]);
+  assert.deepEqual(changes(before,after)[4],[1,1,0]);
 });

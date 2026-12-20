@@ -67,8 +67,8 @@ export function drawAtlas(canvas,topics,choose,back,relations,explain,semanticZo
   }
   function connection(a,b,arc,lit,i) {
     const [from,,kind,weight]=arc;
-    const weak=['similar','stack','concept','domain'].includes(kind);
-    ctx.setLineDash(kind==='concept' ? [2,5] : weak ? [7,5] : []);
+    const weak=['similar','stack','concept','tech','domain','course'].includes(kind);
+    ctx.setLineDash(['tech','concept'].includes(kind) ? [2,5] : weak ? [7,5] : []);
     ctx.lineWidth=(lit?1.3:.5)+weight/100;
     const [u,v]=a.node.id===from ? [a,b] : [b,a];
     edge(u,v,path?.length ? '#c8ff64' : u.node.color,weak?.12:.21,lit,i);
@@ -166,7 +166,7 @@ export function drawAtlas(canvas,topics,choose,back,relations,explain,semanticZo
   }
   function draw(now) {
     frame=0;
-    if (!visible || document.hidden || !w) return;
+    if (canvas.hidden || !visible || document.hidden || !w) return;
     if (moving && !drag && now>start+540 && now-last<30 && Math.abs(goal-scale)<.005) {
       request();
       return;
@@ -293,7 +293,7 @@ export function drawAtlas(canvas,topics,choose,back,relations,explain,semanticZo
     if (moving) request();
   }
   function request() {
-    if (!frame && visible && !document.hidden) frame=requestAnimationFrame(draw);
+    if (!canvas.hidden && !frame && visible && !document.hidden) frame=requestAnimationFrame(draw);
   }
   function resize() {
     w=canvas.clientWidth; h=canvas.clientHeight;
@@ -400,6 +400,12 @@ export function drawAtlas(canvas,topics,choose,back,relations,explain,semanticZo
     e.preventDefault();request();
   };
   return {
+    suspend() {
+      if (frame) cancelAnimationFrame(frame);
+      frame=0;
+      path=picked=hover=drag=null;
+      items=peers=hits=positions=[];
+    },
     zoom,
     tint(color) { tint=color; core=lens(color); request(); },
     show(next,focus,connections,topic,trail=null) {
