@@ -2,10 +2,17 @@
 
 A personal studio for software, games, books, agent architecture and AI-assisted music as Anima Dao. Static HTML, CSS and JavaScript modules, with a locally bundled Three.js scene.
 
+## Living Universe 13.0
+
+- The build renders the whole catalog in HTML. Six picks are shown by default when JavaScript runs. The full catalog and filters have shareable URLs such as `?category=games#projects`. Links to individual projects reveal hidden cards.
+- Edit `scripts/studio.mjs` for the featured order, artwork and three static project stories. The build adds their URLs to the sitemap. Original JPEG files in `src/previews` stay out of the public build.
+- Use **Atlas** for the overview or **Find in atlas** to enter the current portal ecosystem. **Views** holds timeline, overlays, paths and inspection tools. **Take a tour** loads the authored itineraries in `assets/tours.js` only on demand. They use current public nodes without adding inferred graph edges.
+- Hashes are derived from the delivered bytes of each resource after versioning its dependencies. An index update can reuse the poster, CSS and 3D scene whenever their contents are unchanged.
+
 ## Content and behavior
 
 - Twenty-one selected projects: A MOVE AGO, Herdr Field Guide, microGPT in Fortran, Axiom Spacetime, Laconian, Agent Anvil, Axiom Edge, Lifeboat, Orbita, YU / Living Jade, CHA / Living Mountain, Parallel Worlds, ZERO CORPUS, AURIC OATH, Astro Courier, Salvo, Aximo, albu-mcp, ShapeWitness, StreamSplit and ajpegli. The collection contains seven AI / ML projects, five games, four tools and five Research entries. The first four retain their larger featured cards. Axiom Spacetime links to its public manuscript, derivation and interactive plots, with a Private solver label and no code link. Fortran remains a Private project without links. ZERO CORPUS links to the psychological 3D horror game and uses its public main-menu screenshot. AURIC OATH links to the playable six-mission platformer; its source repository has not been verified. Axiom Spacetime and AURIC OATH use screenshots of the public research site and actual gameplay. The older four projects remain under Earlier experiments.
-- Herdr Field Guide is a featured entry under AI / ML with a Read the guide action and the verified English destination at herdr.kosarevsky.dev/en/. It is an independent engineering guide, not the Herdr application; its upstream repository is not presented as the guide source.
+- Herdr Field Guide is a selected entry under AI / ML with a Read the guide action and the verified English destination at herdr.kosarevsky.dev/en/. It is an independent engineering guide, not the Herdr application; its upstream repository is not presented as the guide source.
 - Laconian and Agent Anvil are listed under AI / ML. Laconian links to its public site and repository, with its benchmark explicitly described as in development. Agent Anvil links to its CI evaluation harness repository. Both use project-owned visual assets.
 - Axiom Edge is labelled as a mobile AI prototype, and Lifeboat as a macOS preview with snapshot imports. ShapeWitness and StreamSplit link to their public repositories; their Python and JavaScript packages are published. Astro Courier links to its playable browser game and public source. These five cards use original abstract SVG artwork, rather than product screenshots.
 - Research includes Orbita, YU / Living Jade, CHA / Living Mountain and Parallel Worlds alongside Axiom Spacetime. YU links to its English edition; CHA is explicitly Russian-language. Their project-owned hero images are locally resized WebP previews. Parallel Worlds opens its English atlas with `?lang=en` and uses an original abstract timeline SVG. Orbita uses a local abstract orbit illustration.

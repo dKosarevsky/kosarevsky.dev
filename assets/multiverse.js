@@ -2,6 +2,7 @@ const loadRuntime = () => import('./multiverse-scene.js');
 export const destinations = [
   ['Agent Anvil','#c8ff64'], ['Interactive Games','#9abfff'], ['Interactive research','#ffb05c'],
 ];
+const topics = ['AI agents','Games','Research'];
 const phases = { align: 'ALIGNING', open: 'LINK OPEN', transfer: 'IN TRANSIT', arrive: 'SIGNAL RECEIVED' };
 
 /** The page owns motion preferences; this controller owns loading and artwork controls. */
@@ -33,13 +34,14 @@ export function initMultiverse(host, { motion = true, loadScene = loadRuntime, o
   function updateControls() {
     teleportButton.disabled = resetButton.disabled = !ready || state.active;
     teleportButton.setAttribute('aria-busy', String(state.active));
-    if (actionLabel) actionLabel.textContent = state.active ? 'In transit…' : 'Teleport';
+    const topic = topics[((state.currentUniverse || 0)+1)%topics.length];
+    if (actionLabel) actionLabel.textContent = state.active ? 'In transit…' : 'Teleport → '+topic;
     phase.textContent = state.active ? phases[state.phase] : 'LINK STABLE';
     counter.textContent = String(state.completedCount).padStart(3, '0');
     if (state.universeName && worldLabel) worldLabel.textContent = `U—${String(state.currentUniverse + 1).padStart(2, '0')} ${state.universeName.toUpperCase()}`;
     if (state.destinationName) {
       entryLabel.textContent = `→ ${state.destinationName.toUpperCase()}`;
-      teleportButton.setAttribute('aria-label', `Teleport to ${state.destinationName}`);
+      teleportButton.setAttribute('aria-label', `Teleport to ${topic} · ${state.destinationName}`);
     }
   }
   function describeStillState() {
@@ -62,10 +64,14 @@ export function initMultiverse(host, { motion = true, loadScene = loadRuntime, o
     host.setAttribute('aria-busy', 'false');
     canvas.tabIndex = -1;
     canvas.setAttribute('aria-hidden', 'true');
-    teleportButton.disabled = resetButton.disabled = true;
+    resetButton.disabled = true;
+    teleportButton.disabled = false;
+    teleportButton.setAttribute('aria-busy','false');
+    teleportButton.setAttribute('aria-label','Next project');
+    if (actionLabel) actionLabel.textContent='Next project →';
     phase.textContent = 'STILL VIEW';
     if (worldLabel) worldLabel.textContent = 'STILL PREVIEW';
-    status.textContent = '3D is unavailable. You can still explore the research.';
+    status.textContent = '3D unavailable. You can still browse projects.';
     retryButton.hidden = false;
     progress.style.transform = 'scaleX(0)';
   }
@@ -135,7 +141,16 @@ export function initMultiverse(host, { motion = true, loadScene = loadRuntime, o
       scene?.setMotion(motion);
       describeStillState();
     },
-    teleport() { return ready && !state.active ? scene?.teleport() : false; },
+    teleport() {
+      if (failed && !destroyed) {
+        const i=((state.currentUniverse || 0)+1)%topics.length;
+        state={currentUniverse:i};
+        if (worldLabel) worldLabel.textContent=topics[i].toUpperCase();
+        status.textContent=topics[i]+' · '+destinations[i][0];
+        onArrival?.(topics[i],...destinations[i]);
+        return true;
+      }
+      return ready && !state.active ? scene?.teleport() : false; },
     reset() { if (ready && !state.active) scene?.reset(); },
     destroy() {
       if (destroyed) return;

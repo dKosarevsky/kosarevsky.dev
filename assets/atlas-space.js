@@ -334,15 +334,23 @@ export function createSky(canvas,select) {
         }
         ctx.restore();
       }
-      const size=w<550?10:12;
-      ctx.font='550 '+size+'px system-ui';
-      ctx.textBaseline='middle';ctx.textAlign='center';
-      const width=Math.min(cw-3,ctx.measureText(g.name).width+16);
-      const top=y+Math.min(ch*.31,r*.61)-3;
-      const left=clamp(x-width/2,1,w-width-1);
+      hits.push({g,x,y,r});
+    }
+    // Paint labels last. Stable priority and a separate hit area keep all stars selectable.
+    ctx.font='550 12px system-ui';
+    ctx.textBaseline='middle';ctx.textAlign='center';
+    const labels=[];
+    for (const p of hits.slice().sort((a,b)=>(b.g===hot)-(a.g===hot)||b.g.children.length-a.g.children.length)) {
+      const {g,x,y,r}=p;
+      const width=Math.min(w-4,ctx.measureText(g.name).width+16);
+      const top=clamp(y+Math.min(ch*.31,r*.61)-3,32,h-78);
+      const left=clamp(x-width/2,2,w-width-2);
+      if (labels.some(q=>Math.abs(q.top-top)<24 && q.left<left+width+4 && left<q.left+q.width+4)) continue;
+      Object.assign(p,{left,width,top});
+      labels.push(p);
       ctx.fillStyle='#060b15e6';ctx.beginPath();ctx.roundRect(left,top,width,21,6);ctx.fill();
       ctx.fillStyle=hot===g?'#fff':g.color;ctx.fillText(g.name,left+width/2,top+10.5,width-9);
-      hits.push({g,x,y,r,left,width,top});
+      if(mobile && labels.length===6)break;
     }
     graph.optic?.(ctx,positions,hot,t,light,layers,w,h);
     if (moving) request();
@@ -361,8 +369,8 @@ export function createSky(canvas,select) {
     if (visible) request();
   }).observe(canvas);
   document.addEventListener('visibilitychange',request);
-  const pick=e=>hits.find(({x,y,r,left,width,top})=>
-    Math.hypot(x-e.offsetX,y-e.offsetY)<r*.69 || (e.offsetX>=left && e.offsetX<=left+width && e.offsetY>=top && e.offsetY<top+21))?.g;
+  const pick=e=>(hits.find(({left,width,top})=>e.offsetX>=left && e.offsetX<=left+width && e.offsetY>=top && e.offsetY<top+21)
+    || hits.find(({x,y,r})=>Math.hypot(x-e.offsetX,y-e.offsetY)<r*.69))?.g;
   canvas.onpointerdown=e=>{
     if (flight || e.button || drag) return;
     canvas.setPointerCapture(e.pointerId);

@@ -1,3 +1,4 @@
+import {createHash} from 'node:crypto';
 import assert from 'node:assert/strict';
 import { access, readFile, readdir, stat } from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
@@ -6,13 +7,13 @@ import path from 'node:path';
 import { build } from 'esbuild';
 
 const root = path.resolve(fileURLToPath(new URL('../dist/', import.meta.url)));
-const publicEntries = new Set(['index.html', '404.html', 'assets', 'CNAME', '.nojekyll', 'robots.txt', 'sitemap.xml']);
+const publicEntries = new Set(['index.html', '404.html', 'work', 'assets', 'CNAME', '.nojekyll', 'robots.txt', 'sitemap.xml']);
 const privateDirectories = new Set(['src', 'prototypes', 'node_modules', 'docs', 'tests']);
 const scenePath = path.join(root, 'assets/multiverse-scene.js');
 const cacheEdges = new Set([
   'index.html:assets/app.js', 'index.html:assets/style.css',
   'index.html:assets/hero/multiverse-poster.webp',
-  'assets/app.js:assets/projects.js', 'assets/app.js:assets/multiverse.js',
+  'assets/app.js:assets/tours.js', 'assets/app.js:assets/projects.js', 'assets/app.js:assets/multiverse.js',
   'assets/app.js:assets/atlas.js', 'assets/atlas.js:assets/atlas-index.js',
   'assets/atlas.js:assets/atlas-panel.js','assets/atlas-panel.js:assets/atlas-explore.js','assets/atlas-panel.js:assets/atlas-layers.js',
   'assets/atlas-panel.js:assets/observatory.js',
@@ -20,7 +21,7 @@ const cacheEdges = new Set([
   'assets/multiverse.js:assets/multiverse-scene.js',
 ]);
 const checkedCacheEdges = new Set();
-const cacheRevisions = new Set();
+
 await access(scenePath);
 
 const files = [];
@@ -59,7 +60,7 @@ async function checkReference(reference, owner) {
     const revision = /\?v=([a-f\d]{12})$/.exec(reference)?.[1];
     assert.ok(revision, `Missing cache revision for ${edge}`);
     checkedCacheEdges.add(edge);
-    cacheRevisions.add(revision);
+    assert.equal(revision, createHash('sha256').update(await readFile(destination)).digest('hex').slice(0,12), 'Stale dependency '+edge);
   }
   let info;
   try { info = await stat(destination); }
@@ -124,11 +125,20 @@ for (const output of Object.values(modules.metafile.outputs)) {
 }
 assert.ok(sceneExports?.includes('createNode'), 'The delivered scene must export createNode');
 assert.deepEqual(checkedCacheEdges, cacheEdges, 'The complete runtime graph must use cache revisions');
-assert.equal(cacheRevisions.size, 1, 'The runtime graph must use the same cache revision');
+const home=await readFile(path.join(root,'index.html'),'utf8');
+assert.equal((home.match(/data-project="/g)||[]).length,21);
+assert.equal((home.match(/ data-pick /g)||[]).length,6);
+assert.equal((home.match(/href="\/work\//g)||[]).length,3);
+assert.match(home,/id="atlas-route"/);
+assert.doesNotMatch(home,/undefined|\[object Object\]/);
+
 
 const bytes = (await stat(path.join(root, 'index.html'))).size + (await Promise.all(files
-  .filter(file => file.startsWith(path.join(root, 'assets') + path.sep))
+  .filter(file => file.startsWith(path.join(root, 'assets') + path.sep) || file.startsWith(path.join(root,'work')+path.sep))
   .map(async file => (await stat(file)).size))).reduce((sum, size) => sum + size, 0);
+const tourBytes=gzipSync(await readFile(path.join(root,'assets/tours.js'))).length;
+console.log('On-demand authored tours (gzip bytes)',tourBytes);
+assert.ok(tourBytes<2048);
 const sceneGzipBytes = gzipSync(await readFile(scenePath)).length;
 const atlasBytes = (await Promise.all(files.filter(file => /\/atlas(?:-\w+)?\.js$/.test(file))
   .map(async file => gzipSync(await readFile(file)).length))).reduce((a,b) => a+b,0);

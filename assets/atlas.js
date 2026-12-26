@@ -26,12 +26,12 @@ export function initAtlas(host,projects,motion) {
   range.max=String(months.length);
   range.value=range.max;
   const input=$('input[type=search]');
-  for (const field of host.querySelectorAll('.atlas-tools,.atlas-trails,.atlas-index label,.atlas-layers')) field.hidden=false;
+  for (const field of host.querySelectorAll('.atlas-tools,.atlas-trails,.atlas-bar')) field.hidden=false;
   $('.atlas-controls').hidden=!sky;
   $('.atlas-layers').hidden=!sky;
   if (!sky) $('.atlas-stage').hidden=true;
-  $('.atlas-nav').textContent='Universe 12.0 · '+graph.sky.length+' galaxies';
-  signal.textContent='Each bright star is a project. Select a galaxy.';
+  $('.atlas-nav').textContent='Living Universe 13.0 · '+graph.sky.length+' galaxies';
+  signal.textContent='Select a galaxy to explore its projects.';
   list.replaceChildren();
   if(roots.some(n=>n.arrived)){
     const recent=document.createElement('button');
@@ -70,7 +70,7 @@ export function initAtlas(host,projects,motion) {
         return;
       }
     }
-    panel.open(action,value);
+    return panel.open(action,value);
   }
   for (const button of host.querySelectorAll('[data-map],[data-view],[data-layer]')) {
     button.onclick=()=>open('button',button);
@@ -88,6 +88,6 @@ export function initAtlas(host,projects,motion) {
   }
   setMotion(motion);
   sky?.show(graph);
-  if (location.hash==='#atlas' && new URLSearchParams(location.search).has('map')) open('link');
-  return {setMotion,arrive:world=>open('arrival',world)};
+
+  return {setMotion,open};
 }
