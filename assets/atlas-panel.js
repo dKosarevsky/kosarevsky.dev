@@ -121,10 +121,7 @@ export function initPanel(host, all, motion, {stats,groups,slice,explain,sky,mon
     for (const [label,url] of n.links) {
       const a = el('a',label+' ↗');
       a.href = url;
-      if (url.startsWith('#')) a.onclick = () => {
-        exitWide();
-        if (!document.querySelector(url)) document.querySelector('button[data-filter="all"]').click();
-      };
+      if (url.startsWith('#')) a.onclick = exitWide;
       else { a.target = '_blank'; a.rel = 'noopener noreferrer'; }
       line.append(a);
     }
@@ -229,7 +226,7 @@ export function initPanel(host, all, motion, {stats,groups,slice,explain,sky,mon
     orbit=null;
     clearInterval(pulse);
     const choosing=tracing && !tracing.length;
-    input.placeholder=choosing?'Find a destination':connecting?'Choose a starting project':'Ask about projects or ideas';
+    input.placeholder=choosing?'Find a destination':connecting?'Choose a starting project':'Search projects and ideas';
     input.setAttribute('aria-label',input.placeholder);
     if (!choosing) destination='';
     if (choosing || tracing) input.value=destination;
@@ -259,7 +256,7 @@ export function initPanel(host, all, motion, {stats,groups,slice,explain,sky,mon
       b.onclick = back;
       nav.append(b);
     }
-    const title = el('span',selected ? selected.role || selected.kind : matches ? matches.length+' results' : branch?.name || ({sky:(layer||'Universe 12.0')+' · '+graph.sky.length+(layer?' groups':' galaxies'),story:'My story',tech:'Technology',topics:'Explore by topic',concepts:'Shared ideas',systems:'Explore ecosystems'})[mode]);
+    const title = el('span',selected ? selected.role || selected.kind : matches ? matches.length+' results' : branch?.name || ({sky:(layer||'Living Universe 13.0')+' · '+graph.sky.length+(layer?' groups':' galaxies'),story:'My story',tech:'Technology',topics:'Explore by topic',concepts:'Shared ideas',systems:'Explore ecosystems'})[mode]);
     title.setAttribute('role','status');
     nav.append(title);
     if (tracing) {
@@ -555,7 +552,7 @@ export function initPanel(host, all, motion, {stats,groups,slice,explain,sky,mon
   const discover = control('discover');
   discover.onclick=()=>{
     stop();
-    const kind=$('select').value;
+    const kind=$('#atlas-route').value;
     if(kind==='cinema' && sky){
       const reel=graph.story.filter(h=>h.date);
       if(reel.length>1)return startFlight(reel);
@@ -751,7 +748,14 @@ export function initPanel(host, all, motion, {stats,groups,slice,explain,sky,mon
   return {setMotion,open(action,world) {
     if(action==='recent')return recent();
     if(action==='intent')return intent.onchange();
+    if (action==='stop') {
+      control('home').onclick();
+      const item=byId.get(world);
+      if(item) choose(item);
+      return item;
+    }
     if (action==='link') {
+      control('home').onclick();
       const q=new URLSearchParams(location.search), ids=q.getAll('map');
       if([...intent.options].some(o=>o.value===q.get('via')))graph.intent=intent.value=q.get('via');
       const i=months.indexOf(q.get('at'));

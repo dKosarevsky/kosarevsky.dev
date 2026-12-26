@@ -1,4 +1,4 @@
-import { projects, filterProjects } from './projects.js';
+import { projects } from './projects.js';
 import { initMultiverse, destinations } from './multiverse.js';
 
 const $ = (selector) => document.querySelector(selector);
@@ -7,99 +7,53 @@ const storage = {
   get(key) { try { return localStorage.getItem(key); } catch { return null; } },
   set(key, value) { try { localStorage.setItem(key, value); } catch { /* Private mode works without persistence. */ } },
 };
-const actionLabels = { play: 'Play game', guide: 'Read the guide', research: 'Explore research', launch: 'Open project', source: 'View source' };
-let activeFilter = 'all';
 const reduced = matchMedia('(prefers-reduced-motion: reduce)');
 let motionEnabled = storage.get('kosarevsky-motion') !== 'off' && !reduced.matches;
 let multiverse;
 let atlas;
 
-const art = {
-  aximo: '<div class="technical-art"><span class="technical-label">VOICE → TEXT</span><div class="signal-bars"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div><span class="technical-code">Rust / HTTP / WebSocket</span></div>',
-  jpeg: '<div class="technical-art"><span class="technical-label">JPEG ↔ NUMPY</span><div class="jpeg-stack"><i></i><i></i><i></i></div><span class="technical-code">decode · encode · inspect</span></div>',
-  mcp: '<div class="technical-art"><span class="technical-label">PREVIEW → REFINE → EXPORT</span><div class="pixel-grid"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div><span class="technical-code">AlbumentationsX × MCP</span></div>',
-};
-
-function externalLink(href, label, className = '') {
-  const a = document.createElement('a');
-  a.href = href;
-  a.target = '_blank';
-  a.rel = 'noopener noreferrer';
-  a.className = className;
-  a.textContent = label;
-  return a;
-}
-
-function renderProjects() {
-  const fragment = document.createDocumentFragment();
-  const filtered = filterProjects(activeFilter);
-  for (const project of filtered) {
-    const card = document.createElement('article');
-    card.className = `project-card${project.featured ? ' featured' : ''}`;
-    card.dataset.project = project.id;
-    const action = actionLabels[project.action];
-    const visualClass = `card-visual visual-${project.id}`;
-    const visual = project.url ? externalLink(project.url, '', visualClass) : document.createElement('div');
-    visual.className = visualClass;
-    if (project.url) visual.setAttribute('aria-label', `${action}: ${project.name}`);
-    if (project.preview) {
-      const preview = document.createElement('img');
-      preview.src = project.preview;
-      preview.alt = '';
-      preview.loading = 'lazy';
-      preview.decoding = 'async';
-      preview.width = 1200;
-      preview.height = 800;
-      preview.className = 'project-preview';
-      visual.append(preview);
-    } else {
-      const illustration = document.createElement('div');
-      illustration.setAttribute('aria-hidden', 'true');
-      illustration.innerHTML = art[project.id] ?? '';
-      visual.append(illustration);
-    }
-    const body = document.createElement('div');
-    body.className = 'card-body';
-    const meta = document.createElement('div');
-    meta.className = 'card-meta';
-    meta.textContent = project.tags.join(' / ');
-    const heading = document.createElement('h3');
-    heading.id = `project-${project.id}`;
-    heading.append(project.url ? externalLink(project.url, project.name) : project.name);
-    card.setAttribute('aria-labelledby', heading.id);
-    const description = document.createElement('p');
-    description.textContent = project.description;
-    const links = document.createElement('div');
-    links.className = 'card-links';
-    if (project.url) {
-      const mainLink = externalLink(project.url, `${action} ↗`);
-      mainLink.setAttribute('aria-label', `${action}: ${project.name}`);
-      links.append(mainLink);
-    }
-    if (project.source && project.url !== project.source) {
-      const sourceLink = externalLink(project.source, 'GitHub ↗', 'source');
-      sourceLink.setAttribute('aria-label', `Source code: ${project.name}`);
-      links.append(sourceLink);
-    } else if (project.source) {
-      const sourceLabel = document.createElement('span');
-      sourceLabel.className = 'source';
-      sourceLabel.textContent = 'GitHub';
-      links.append(sourceLabel);
-    }
-    if (project.privateSource) {
-      const status = document.createElement('span');
-      status.className = 'source';
-      status.textContent = project.privateSourceLabel ?? (project.url ? 'Private source' : 'Private project');
-      links.append(status);
-    }
-    body.append(meta, heading, description, links);
-    card.append(visual, body);
-    fragment.append(card);
+// The complete catalog is rendered at build time and works without JavaScript.
+const grid = $('#project-grid');
+const cards = [...grid.children];
+const filters = $$('[data-filter]');
+const allProjects = $('#show-all');
+$('.project-toolbar').hidden = false;
+function browse() {
+  const params = new URLSearchParams(location.search);
+  const id = location.hash.slice(1);
+  const target = id.startsWith('project-') && document.getElementById(id);
+  const card = target && target.closest('[data-project]');
+  let mode = filters.find(b=>b.dataset.filter===params.get('category'))?.dataset.filter || 'picks';
+  const matches = item => mode==='all' || (mode==='picks' ? item.hasAttribute('data-pick') : item.dataset.category===mode);
+  if (card && !matches(card)) mode='all';
+  grid.dataset.filter = mode;
+  for (const item of cards) item.hidden=!matches(item);
+  for (const button of filters) button.setAttribute('aria-pressed',String(mode===button.dataset.filter));
+  $('#project-count').textContent = cards.filter(matches).length+' PROJECTS';
+  allProjects.hidden = mode==='all';
+  allProjects.textContent = 'All '+cards.length+' projects ↑';
+  if (card) {
+    target.focus({preventScroll:true});
+    card.scrollIntoView({block:'start',behavior:'instant'});
   }
-  $('#project-grid').replaceChildren(fragment);
-  $('#project-grid').dataset.filter = activeFilter;
-  $('#project-count').textContent = `${String(filtered.length).padStart(2, '0')} ${filtered.length === 1 ? 'PROJECT' : 'PROJECTS'}`;
 }
+function filter(mode) {
+  const url = new URL(location.href);
+  for (const key of ['map','at','via','tour','category']) url.searchParams.delete(key);
+  if (mode!=='picks') url.searchParams.set('category',mode);
+  url.hash='projects';
+  if (url.href!==location.href) history.pushState(null,'',url);
+  browse();
+}
+for (const button of filters) button.onclick=()=>filter(button.dataset.filter);
+allProjects.onclick = () => {
+  filter('all');
+  $('[data-filter=all]').focus({preventScroll:true});
+  $('.project-toolbar').scrollIntoView({block:'start'});
+};
+browse();
+addEventListener('popstate', browse);
+addEventListener('hashchange', browse);
 
 function renderMotion() {
   document.body.classList.toggle('motion-off', !motionEnabled);
@@ -114,13 +68,6 @@ function renderMotion() {
   atlas?.setMotion(motionEnabled);
 }
 
-$$('[data-filter]').forEach((button) => {
-  button.addEventListener('click', () => {
-    activeFilter = button.dataset.filter;
-    $$('[data-filter]').forEach((item) => item.setAttribute('aria-pressed', String(item === button)));
-    renderProjects();
-  });
-});
 function toggleMotion() {
   motionEnabled = !motionEnabled;
   storage.set('kosarevsky-motion', motionEnabled ? 'on' : 'off');
@@ -162,20 +109,35 @@ function updateProgress() {
 addEventListener('scroll', () => {
   if (!scrollFrame) scrollFrame = requestAnimationFrame(updateProgress);
 }, { passive: true });
-renderProjects();
+if ('ResizeObserver' in window) new ResizeObserver(updateProgress).observe(document.body);
+addEventListener('resize',updateProgress);
 renderMotion();
 updateProgress();
 const gateway = $('#node-atlas');
+const current = $('#world-project');
+const entries = [['anvil','View on GitHub'],['chess','Play'],['teleport','Explore']];
 let landing;
 function onArrival(name,system,color) {
+  const [id,action] = entries[destinations.findIndex(d=>d[0]===system)];
+  const project=projects.find(p=>p.id===id);
   landing = {name,system,color};
-  gateway.textContent = 'Explore '+system+' ↘';
+  current.href = project.url;
+  current.textContent = project.name+' · '+action+' ↗';
   gateway.style.setProperty('--signal',color);
-  atlas?.arrive(landing);
+  current.style.color=color;
 }
-gateway.onclick = () => {
-  if (landing) atlas?.arrive(landing);
-  else onArrival('Lattice',...destinations[0]);
+onArrival('Lattice',...destinations[0]);
+let pendingArrival;
+gateway.onclick = event => {
+  event.preventDefault();
+  const address=new URL(location.href);
+  for(const key of ['map','at','via']) address.searchParams.delete(key);
+  address.hash='atlas';
+  history.pushState(null,'',address);
+  mapHost.scrollIntoView({block:'start'});
+  mapHost.focus({preventScroll:true});
+  if (atlas) atlas.open('arrival',landing);
+  else pendingArrival=landing;
 };
 multiverse = initMultiverse($('#multiverse'), { motion: motionEnabled, onArrival });
 
@@ -184,7 +146,20 @@ async function loadAtlas() {
   try {
     const { initAtlas } = await import('./atlas.js');
     atlas = initAtlas(mapHost, projects, motionEnabled);
-    if (landing) atlas.arrive(landing);
+    if (pendingArrival) atlas.open('arrival',pendingArrival);
+    else followMapLink();
+    $('#tour-start').onclick=async () => {
+      const start=$('#tour-start');
+      start.disabled=true;
+      try {
+        const {initTours}=await import('./tours.js');
+        start.disabled=false;
+        initTours(mapHost,atlas);
+      } catch {
+        start.disabled=false;
+        $('.atlas-signal').textContent='Could not load tours. Try again.';
+      }
+    };
   } catch (error) {
     console.error(error);
     mapHost.querySelector('.atlas-stage').hidden = true;
@@ -200,3 +175,28 @@ if ('IntersectionObserver' in window) {
   }, {rootMargin:'450px'});
   near.observe(mapHost);
 } else loadAtlas();
+
+function followMapLink() {
+  if (location.hash==='#atlas' && new URLSearchParams(location.search).has('map')) atlas?.open('link');
+}
+addEventListener('popstate',followMapLink);
+const views=$('#views-toggle'), options=$('#atlas-options');
+function showOptions(show) {
+  options.hidden=!show;
+  views.textContent=show?'Close ×':'Views ＋';
+  views.setAttribute('aria-expanded',show);
+}
+views.onclick=()=>showOptions(options.hidden);
+options.addEventListener('click',e=>{
+  if(e.target.closest('[data-layer],[data-view],[data-map=discover],[data-map=trail]')){
+    showOptions(false);
+    views.focus({preventScroll:true});
+  }
+});
+mapHost.addEventListener('keydown',e=>{
+  if (e.key==='Escape' && !options.hidden) {
+    e.stopPropagation();
+    showOptions(false);
+    views.focus();
+  }
+});

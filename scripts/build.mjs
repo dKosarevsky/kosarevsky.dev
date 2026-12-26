@@ -1,3 +1,4 @@
+import {renderStudio} from './studio.mjs';
 import { cp, mkdir, readFile, rm, stat, writeFile } from "node:fs/promises";
 import { gzipSync } from 'node:zlib';
 import { createHash } from "node:crypto";
@@ -36,7 +37,7 @@ const packed=gzipSync(evidence,{level:9});
 console.log('Source citations (gzip bytes)',packed.length);
 packed[9]=255; // Platform-independent gzip header.
 await writeFile(path.join(output,'assets/evidence.bin'),packed);
-for (const name of ['app.js','multiverse.js','projects.js']) {
+for (const name of ['app.js','multiverse.js','projects.js','tours.js']) {
   const file=path.join(output,'assets',name);
   await writeFile(file,(await transform(await readFile(file,'utf8'),{loader:'js',minify:true,target:'es2022'})).code);
 }
@@ -116,15 +117,11 @@ for(const entry of ['atlas','atlas-panel','atlas-explore','atlas-layers','observ
 }
 const sheet=path.join(output,'assets/style.css');
 await writeFile(sheet,(await transform(await readFile(sheet,'utf8'),{loader:'css',minify:true})).code);
-// One content revision keeps HTML and the complete lazy module graph in sync.
-const hash = createHash("sha256");
-for (const name of ["app.js", "projects.js", "atlas.js", "atlas-index.js", "atlas-panel.js", "atlas-explore.js", "atlas-layers.js", "observatory.js", "realities.js", "multiverse.js", "multiverse-scene.js", "style.css", "hero/multiverse-poster.webp"]) {
-  hash.update(name + "\0").update(await readFile(path.join(output, "assets", name)));
-}
-const revision = hash.digest("hex").slice(0, 12);
+await renderStudio(output);
+// Version leaves before their importers so an index refresh can reuse unchanged assets.
 const versionedReferences = {
   "index.html": ["./assets/app.js", "./assets/style.css", "./assets/hero/multiverse-poster.webp"],
-  "assets/app.js": ["./projects.js", "./multiverse.js", "./atlas.js"],
+  "assets/app.js": ["./projects.js", "./multiverse.js", "./atlas.js", "./tours.js"],
   "assets/atlas.js": ["./atlas-index.js", "./atlas-panel.js"],
   "assets/atlas-panel.js": ["./atlas-explore.js","./atlas-layers.js","./observatory.js"],
   "assets/observatory.js": ["./realities.js"],
@@ -132,11 +129,23 @@ const versionedReferences = {
   "assets/atlas-explore.js": ["./evidence.bin"],
   "assets/multiverse.js": ["./multiverse-scene.js"],
 };
-for (const [file, references] of Object.entries(versionedReferences)) {
-  const destination = path.join(output, file);
-  let source = await readFile(destination, "utf8");
-  if (file==='index.html') source=source.replace(/^[ \t]+(?=<)/gm,'');
-  for (const reference of references) source = source.replaceAll(reference, `${reference}?v=${revision}`);
-  await writeFile(destination, source);
+const versions = new Map();
+async function version(file) {
+  if (versions.has(file)) return versions.get(file);
+  const destination=path.join(output,file);
+  let bytes=await readFile(destination);
+  if (versionedReferences[file]) {
+    let text=bytes.toString();
+    if(file==='index.html') text=text.replace(/^[ \t]+(?=<)/gm,'');
+    for(const ref of versionedReferences[file]){
+      const child=path.posix.join(path.posix.dirname(file),ref);
+      text=text.replaceAll(ref,ref+'?v='+await version(child));
+    }
+    bytes=Buffer.from(text);
+    await writeFile(destination,bytes);
+  }
+  const digest=createHash('sha256').update(bytes).digest('hex').slice(0,12);
+  versions.set(file,digest);
+  return digest;
 }
-console.log(`Built public files and the local Multiverse scene into dist/ (revision ${revision}).`);
+console.log('Built site revision',await version('index.html'));

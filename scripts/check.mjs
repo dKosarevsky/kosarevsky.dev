@@ -5,6 +5,8 @@ import { fileURLToPath } from 'node:url';
 import path from 'node:path';
 import { SourceTextModule } from 'node:vm';
 import { projects, filterProjects } from '../assets/projects.js';
+import { tours } from '../assets/tours.js';
+import { picks } from './studio.mjs';
 import { editorial } from './atlas-sources.mjs';
 import { makeAtlas, groups, connections } from '../assets/atlas-data.js';
 import { repos, owners, sites, snippets, activity, knowledge, dates } from '../assets/atlas-index.js';
@@ -27,6 +29,16 @@ assert.equal(new Set(projects.map((p) => p.id)).size, projects.length, 'Project 
 const atlas = makeAtlas(projects);
 const atlasIds = new Set(atlas.map(n => n.id));
 assert.equal(atlasIds.size, atlas.length, 'Duplicate atlas node');
+assert.equal(new Set(picks).size,6);
+for(const id of picks) assert.ok(projects.find(p=>p.id===id)?.url,'Missing public pick '+id);
+assert.equal(tours.length,3);
+for(const tour of tours) {
+  assert.equal(new Set(tour.map(([id])=>id)).size,3);
+  for(const [id] of tour) {
+    const node=atlas.find(n=>n.id===id);
+    assert.ok(node?.links[0]?.[1].startsWith('https://'),'Tour needs a public stop '+id);
+  }
+}
 const classified = atlas.filter(n=>!n.parent && !['Activity','Gist','Fork'].includes(n.kind));
 assert.deepEqual(new Set(Object.keys(knowledge.topics)), new Set(classified.map(n=>n.id)));
 for (const n of classified) {

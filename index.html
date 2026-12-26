@@ -14,6 +14,7 @@
   <link rel="icon" href="./assets/favicon.svg" type="image/svg+xml">
   <link rel="stylesheet" href="./assets/style.css">
   <link rel="preload" href="./assets/hero/multiverse-poster.webp" as="image" type="image/webp">
+  <noscript><style>.node-control-row,.node-readout>span,#node-atlas,.atlas-guide,#load-player,#player-status,.footer button,.atlas-stage{display:none}</style></noscript>
   <title>Kosarevsky — Code. Play. Listen.</title>
 </head>
 <body id="top">
@@ -22,7 +23,7 @@
   <header class="header wrap">
     <a class="brand" href="./" aria-label="Kosarevsky home"><span class="brand-mark" aria-hidden="true">k<span>↗</span></span><span>kosarevsky<span class="muted">.dev</span></span></a>
     <nav class="main-nav" aria-label="Main navigation">
-      <a href="#projects">Projects</a><a href="#books">Books</a><a href="#music">Music</a><a href="#about">About</a>
+      <a href="#projects">Projects</a><a href="#books">Books</a><a href="#music">Music</a><a href="#about">About</a><a href="#atlas" class="atlas-link">Atlas ↗</a>
     </nav>
     <a class="github-top" href="https://github.com/dKosarevsky" target="_blank" rel="noopener noreferrer">GitHub <span aria-hidden="true">↗</span></a>
   </header>
@@ -32,7 +33,7 @@
       <div class="hero-copy">
         <p class="eyebrow"><span class="status-dot"></span><span>INDEPENDENT DEVELOPER</span></p>
         <h1 id="hero-title"><span>CODE.</span><span>PLAY.</span><span class="outline">LISTEN.</span><span class="title-star" aria-hidden="true">✳</span></h1>
-        <p class="hero-description">I make software, games and music.<br>Pick a project, play a game, or listen for a while.</p>
+        <p class="hero-description">I build tools for AI agents, make games and write music with AI as Anima Dao.</p>
         <div class="hero-actions"><a href="#projects" class="button primary"><span>Explore the projects</span><span aria-hidden="true">↘</span></a><a class="text-link" href="#music"><span>Listen to Anima Dao</span><span aria-hidden="true">↗</span></a></div>
       </div>
       <div class="hero-art" id="multiverse" aria-label="Multiverse Node" aria-busy="true">
@@ -43,15 +44,15 @@
           <span class="node-label node-entry mono" data-node-entry aria-hidden="true">01 / ENTRY</span>
           <span class="node-label node-exit mono" data-node-exit aria-hidden="true">02 / EXIT</span>
         </div>
-        <a id="node-atlas" class="mono" href="#atlas">Explore Agent Anvil ↘</a>
+        <a id="node-atlas" class="mono" href="#atlas">Find in atlas ↘</a>
         <div class="node-console">
-          <div class="node-readout mono"><span><i class="status-dot" aria-hidden="true"></i><span data-node-phase>LINK STANDBY</span></span><span class="node-jumps">JUMP <b data-node-count>000</b></span><a href="https://blackhole.kosarevsky.dev/" target="_blank" rel="noopener noreferrer">Explore spacetime ↗</a></div>
+          <div class="node-readout mono"><span><i class="status-dot" aria-hidden="true"></i><span data-node-phase>LINK STANDBY</span></span><span class="node-jumps">JUMP <b data-node-count>000</b></span><a id="world-project" href="https://github.com/agent-axiom/agent-anvil" target="_blank" rel="noopener noreferrer">Agent Anvil · View on GitHub ↗</a></div>
           <div class="node-control-row">
             <p class="micro" data-node-status role="status" aria-live="polite">Three universes. One gateway.</p>
             <div class="node-actions">
               <button class="node-reset" type="button" data-node-reset aria-label="Reset artifact rotation" title="Reset view" disabled>↺</button>
               <button class="node-motion" id="node-motion" type="button" aria-label="Pause motion" aria-pressed="true"><span id="node-motion-icon" aria-hidden="true">Ⅱ</span><span id="node-motion-label">Pause</span></button>
-              <button class="node-teleport" type="button" data-node-teleport disabled><span data-node-action>Teleport</span><span aria-hidden="true">→</span></button>
+              <button class="node-teleport" type="button" data-node-teleport disabled><span data-node-action>Teleport → Games</span></button>
               <button class="node-retry" type="button" data-node-retry hidden>Reload artwork ↻</button>
             </div>
           </div>
@@ -62,10 +63,10 @@
     </section>
     <div class="ticker" aria-hidden="true"><div>CODE <span>✳</span> PLAY <span>✳</span> LISTEN <span>✳</span> REPEAT <span>✳</span> CODE <span>✳</span> PLAY <span>✳</span> LISTEN <span>✳</span> REPEAT <span>✳</span> CODE <span>✳</span> PLAY <span>✳</span> LISTEN <span>✳</span></div></div>
     <section class="projects wrap section" id="projects" aria-labelledby="projects-title">
-      <div class="section-heading"><div><p class="eyebrow muted">01 / SELECTED WORK</p><h2 id="projects-title">Things<br>I’ve made.</h2></div><p class="section-intro">Play a game, explore a guide, or take a closer look at an experiment.</p></div>
-      <div class="project-toolbar"><div class="filters" role="group" aria-label="Filter projects"><button type="button" data-filter="all" aria-pressed="true"><span>All</span> <sup>21</sup></button><button type="button" data-filter="tools" aria-pressed="false">Tools</button><button type="button" data-filter="games" aria-pressed="false">Games</button><button type="button" data-filter="ai" aria-pressed="false">AI / ML</button><button type="button" data-filter="research" aria-pressed="false">Research</button></div><span class="mono project-count" aria-live="polite" id="project-count">21 PROJECTS</span></div>
+      <div class="section-heading"><div><p class="eyebrow muted">01 / SELECTED WORK</p><h2 id="projects-title">Selected work.</h2></div><p class="section-intro">Start with six of my projects or browse the full collection.</p></div>
+      <div class="project-toolbar" hidden><div class="filters" role="group" aria-label="Filter projects"><button type="button" data-filter="picks" aria-pressed="true">Picks</button><button type="button" data-filter="all" aria-pressed="false"><span>All</span> <sup>21</sup></button><button type="button" data-filter="tools" aria-pressed="false">Tools</button><button type="button" data-filter="games" aria-pressed="false">Games</button><button type="button" data-filter="ai" aria-pressed="false">AI / ML</button><button type="button" data-filter="research" aria-pressed="false">Research</button></div><span class="mono project-count" aria-live="polite" id="project-count">21 PROJECTS</span></div>
       <div class="project-grid" id="project-grid"></div>
-      <noscript><p>Selected work: <a href="https://chess.kosarevsky.dev/">A MOVE AGO</a>, <a href="https://herdr.kosarevsky.dev/en/">Herdr Field Guide</a>, microGPT in Fortran (private project), <a href="https://blackhole.kosarevsky.dev/">Axiom Spacetime</a>, <a href="https://agent-axiom.github.io/laconian/">Laconian</a>, <a href="https://github.com/agent-axiom/agent-anvil">Agent Anvil</a>, <a href="https://github.com/agent-axiom/axiom-edge">Axiom Edge (prototype)</a>, <a href="https://agent-axiom.github.io/lifeboat/">Lifeboat (preview)</a>, <a href="https://orbit.kosarevsky.dev/">Orbita</a>, <a href="https://agent-axiom.github.io/yu/en/">YU / Living Jade</a>, <a href="https://agent-axiom.github.io/cha/">CHA / Living Mountain (Russian)</a>, <a href="https://agent-axiom.github.io/parallel-worlds/?lang=en">Parallel Worlds</a>, <a href="https://zero-corpus.kosarevsky.dev/">ZERO CORPUS</a>, <a href="https://auricoath.kosarevsky.dev/">AURIC OATH</a>, <a href="https://agent-axiom.github.io/astro-courier/">Astro Courier</a>, <a href="https://agent-axiom.github.io/agents-salvo/">Salvo</a>, <a href="https://ifif-aximo.hf.space/docs/">Aximo</a>, <a href="https://github.com/dKosarevsky/albu-mcp">albu-mcp</a>, <a href="https://github.com/agent-axiom/shapewitness">ShapeWitness</a>, <a href="https://github.com/agent-axiom/streamsplit">StreamSplit</a>, <a href="https://github.com/dKosarevsky/ajpegli">ajpegli</a>.</p></noscript>
+      <div class="catalog-actions"><button class="button primary" id="show-all" hidden>All projects ↑</button><a href="#atlas" class="text-link">Explore the atlas ↗</a></div>
       <details class="earlier-work">
         <summary>Earlier experiments</summary>
         <p>A few more tools, games and experiments.</p>
@@ -84,7 +85,7 @@
         <div class="book-art">
           <a class="book-cover" href="https://agent-axiom.github.io/agent-arch/" target="_blank" rel="noopener noreferrer" aria-label="Read Agent Architecture">
             <span class="book-cover-label mono" aria-hidden="true">AI AGENTS / ARCHITECTURE</span>
-            <img src="./assets/previews/book.jpg" width="723" height="482" loading="lazy" decoding="async" alt="" aria-hidden="true">
+            <img src="./assets/previews/book.webp" srcset="./assets/previews/book-sm.webp 480w, ./assets/previews/book.webp 1000w" sizes="(max-width: 600px) 65vw, 420px" width="723" height="482" loading="lazy" decoding="async" alt="" aria-hidden="true">
             <span class="book-cover-title" aria-hidden="true">Agent<br>Architecture</span>
             <span class="book-cover-footer mono" aria-hidden="true">KOSAREVSKY <span>↗</span></span>
           </a>
@@ -92,8 +93,8 @@
         <div class="book-copy">
           <p class="eyebrow">AI AGENTS / PRACTICAL BOOK</p>
           <h3 id="book-title">Agent<br>Architecture</h3>
-          <p class="book-description">A practical book on AI agent architecture. Read it online and use it to design your own systems.</p>
-          <div class="book-actions"><a class="button primary" href="https://agent-axiom.github.io/agent-arch/" target="_blank" rel="noopener noreferrer"><span>Read the book</span><span aria-hidden="true">↗</span></a><a class="text-link" href="https://github.com/agent-axiom/agent-arch" target="_blank" rel="noopener noreferrer"><span>Source on GitHub</span><span aria-hidden="true">↗</span></a></div>
+          <p class="book-description">How do you know when an agent is ready to ship? Start with behavioral evaluations, then see a test run in <a href="?map=agent-anvil#atlas">Agent Anvil</a>.</p>
+          <div class="book-actions"><a class="button primary" href="https://agent-axiom.github.io/agent-arch/en/book/part-viii/chapter-25/" target="_blank" rel="noopener noreferrer"><span>Read chapter 25</span><span aria-hidden="true">↗</span></a><a class="text-link" href="https://github.com/agent-axiom/agent-arch" target="_blank" rel="noopener noreferrer"><span>Source on GitHub</span><span aria-hidden="true">↗</span></a></div>
         </div>
       </article>
       <article class="book-feature book-patterns" id="book-agent-patterns" aria-labelledby="book-patterns-title">
@@ -108,8 +109,8 @@
         <div class="book-copy">
           <p class="eyebrow">ONLINE DRAFT / RUSSIAN / 18 CHAPTERS</p>
           <h3 id="book-patterns-title">AI Agent<br>Design Patterns</h3>
-          <p class="book-description">Choose and implement patterns for your own agents, with runnable code and reproducible experiments. Read the Russian-language online draft as the book takes shape.</p>
-          <div class="book-actions"><a class="button primary" href="https://agent-axiom.github.io/agent-patterns-site/" target="_blank" rel="noopener noreferrer"><span>Read the draft</span><span aria-hidden="true">↗</span></a><a class="text-link" href="https://github.com/agent-axiom/agent-patterns-site" target="_blank" rel="noopener noreferrer"><span>Website source</span><span aria-hidden="true">↗</span></a></div>
+          <p class="book-description">When should your agent check its own work? Try the verification pattern with runnable code, then explore independent reviews in <a href="?map=herdr#atlas">Herdr</a>.</p>
+          <div class="book-actions"><a class="button primary" href="https://agent-axiom.github.io/agent-patterns-site/patterns/verification/" target="_blank" rel="noopener noreferrer"><span>Read Verification</span><span aria-hidden="true">↗</span></a><a class="text-link" href="https://github.com/agent-axiom/agent-patterns-site" target="_blank" rel="noopener noreferrer"><span>Website source</span><span aria-hidden="true">↗</span></a></div>
         </div>
       </article>
     </section>
@@ -123,87 +124,102 @@
         <div class="music-copy">
           <p class="eyebrow">03 / MUSIC</p>
           <h2 id="music-title">Anima Dao</h2>
-          <p class="music-description">Music I make with AI as Anima Dao. For coding, taking a break, or following a thought.</p>
+          <p class="music-description">I compose with AI as Anima Dao. Put on a track while you code, or follow the <a href="?map=anima-dao#atlas">music trail</a> through the atlas.</p>
           <div class="music-links">
             <a class="text-link" href="https://open.spotify.com/artist/4YO7ubezcs9vHJLGZD9omg" target="_blank" rel="noopener noreferrer"><span>Open Spotify</span> ↗</a>
             <a class="text-link" href="https://music.youtube.com/channel/UC1dlgl7NCDtOh9qnW3jdHfA" target="_blank" rel="noopener noreferrer"><span>Open YouTube Music</span> ↗</a>
           </div>
           <div id="music-player" class="music-player">
             <button id="load-player" class="button player-button" type="button"><span aria-hidden="true">▷</span><span>Load Spotify player</span></button>
-            <p id="player-status" class="player-note" role="status">The Spotify player loads when you click. You may only hear previews; use the links above to listen in either app.</p>
+            <p id="player-status" class="player-note" role="status">The Spotify player loads when you click. You may only hear previews. Use the links above to listen in either app.</p>
           </div>
         </div>
       </div>
     </section>
     <section class="about wrap section" id="about" aria-labelledby="about-title">
       <p class="eyebrow muted">04 / ABOUT ME</p>
-      <div class="about-layout"><h2 id="about-title">I like making things.<br><span class="muted">And figuring out how they work.</span></h2><div class="about-copy"><p>I’m Kosarevsky. I build software and games, write about AI agents, and make music with AI as Anima Dao. This is where you can explore my work and try it for yourself.</p><div class="skills"><span>PYTHON</span><span>JAVASCRIPT</span><span>RUST</span><span>AI / ML</span><span>OPEN SOURCE</span></div><a class="text-link" href="https://github.com/dKosarevsky" target="_blank" rel="noopener noreferrer"><span>Find me on GitHub</span><span aria-hidden="true">↗</span></a></div></div>
-      <section id="atlas" aria-labelledby="atlas-title">
+      <div class="about-layout"><h2 id="about-title">I’m Dmitry<br><span class="muted">Kosarevsky.</span></h2><div class="about-copy"><p>I like questions you can test. How do you catch a bad tool call? I write about it in Agent Architecture and build tests for it in Agent Anvil. In A MOVE AGO, you get to investigate something else entirely — a missing chess move.</p><div class="skills"><span>PYTHON</span><span>JAVASCRIPT</span><span>RUST</span><span>AI / ML</span><span>OPEN SOURCE</span></div><a class="text-link" href="https://github.com/dKosarevsky" target="_blank" rel="noopener noreferrer"><span>Find me on GitHub</span><span aria-hidden="true">↗</span></a></div></div>
+      <section id="atlas" tabindex="-1" aria-labelledby="atlas-title">
         <header class="atlas-header">
           <h3 id="atlas-title">Project atlas<span>.</span></h3>
           <p class="mono" id="atlas-stats">Explore the connections between my projects.</p>
         </header>
-        <div class="atlas-tools" hidden>
-          <div class="atlas-modes" role="group" aria-label="Map view">
-            <button data-view="sky" aria-pressed="true">Universe</button>
-            <button data-view="topics" aria-pressed="false">Topics</button>
-            <button data-view="systems" aria-pressed="false">Ecosystems</button>
-            <button data-view="concepts" aria-pressed="false">Concepts</button>
-            <button data-view="tech" aria-pressed="false">Tech</button>
-            <button data-view="story" aria-pressed="false">My story</button>
+        <div class="atlas-bar" hidden>
+          <label><span aria-hidden="true"></span><input type="search" placeholder="Search projects and ideas" aria-label="Search projects, sites and repositories" autocomplete="off"></label>
+          <button id="tour-start" aria-expanded="false" aria-controls="studio-tour">✦ Take a tour</button>
+          <button id="views-toggle" aria-expanded="false" aria-controls="atlas-options">Views ＋</button>
+        </div>
+        <div id="studio-tour" hidden>
+          <select aria-label="Choose a guided tour"><option>From book to test</option><option>Worlds you can play</option><option>From jade to sound</option></select>
+          <div aria-live="polite"><small class="mono"></small><strong></strong><p></p><a target="_blank" rel="noopener noreferrer"></a></div>
+          <div class="tour-actions"><button aria-label="Previous project">←</button><button>Next →</button></div>
+        </div>
+        <div id="atlas-options" hidden>
+          <p class="option-label mono">Browse by</p>
+          <div class="atlas-tools" hidden>
+            <div class="atlas-modes" role="group" aria-label="Map view">
+              <button data-view="sky" aria-pressed="true">Universe</button>
+              <button data-view="topics" aria-pressed="false">Topics</button>
+              <button data-view="systems" aria-pressed="false">Ecosystems</button>
+              <button data-view="concepts" aria-pressed="false">Concepts</button>
+              <button data-view="tech" aria-pressed="false">Stack</button>
+              <button data-view="story" aria-pressed="false">My story</button>
+            </div>
+            <div class="atlas-time">
+              <button data-map="play">▷ Replay my journey</button>
+              <input type="range" min="0" aria-label="GitHub history" aria-describedby="atlas-history">
+              <button data-map="now" title="Return to the present">Present</button>
+            </div>
           </div>
-          <div class="atlas-time">
-            <button data-map="play">▷ Replay my journey</button>
-            <input type="range" min="0" aria-label="GitHub history" aria-describedby="atlas-history">
-            <button data-map="now" title="Return to the present">Present</button>
+          <p class="option-label mono">Map overlays &amp; tools</p>
+          <div class="atlas-layers" hidden role="group" aria-label="Map layers">
+            <button data-layer="" aria-pressed="true">Overview</button>
+            <button data-layer="Ideas" aria-pressed="false">Ideas</button>
+            <button data-layer="Technology" aria-pressed="false">Tech links</button>
+            <button data-layer="Evolution" aria-pressed="false">Evolution</button>
+            <button data-layer="Research" aria-pressed="false">Research</button>
+            <button data-layer="Parallel" aria-pressed="false">Parallel</button>
+            <button data-layer="Lens" aria-pressed="false">◎ Lens</button>
+            <button data-map="trail" title="Projects visited on this page">My trail</button>
+            <button data-map="all" aria-pressed="false">All links</button>
+          </div>
+          <div class="atlas-trails" hidden>
+            <span class="option-label mono">Route planner</span>
+            <div class="atlas-discover">
+              <select id="atlas-route" aria-label="Discover a route">
+                <option value="director">Director’s choice</option>
+                <option value="cinema">Cinematic journey</option>
+                <option value="surprise">Surprise me</option>
+                <optgroup label="Personal universe">
+                  <option value="roots">University to AI research</option>
+                  <option value="vision">Vision to agent testing</option>
+                  <option value="gravity">Black holes to browser games</option>
+                  <option value="china">Chinese culture to storytelling</option>
+                  <option value="music">Music to speech recognition</option>
+                  <option value="craft">Books to developer tools</option>
+                </optgroup>
+                <optgroup label="Guided expeditions">
+                  <option value="theory">From Theory to Production</option>
+                  <option value="voice">Machines That Speak</option>
+                  <option value="horizon">Beyond the Event Horizon</option>
+                  <option value="art">The Art of Agents</option>
+                  <option value="school">From University to Open Source</option>
+                </optgroup>
+                <option value="book">From my book to computer vision</option>
+                <option value="ai">Explore my AI research</option>
+                <option value="far">Take me somewhere unexpected</option>
+                <option value="history">Follow the evolution of my work</option>
+                <option value="connect">Connect two projects</option>
+              </select>
+              <select data-intent aria-label="Route priority" title="How should I connect projects?">
+                <option>Meaning</option><option>Engineering</option><option>Evolution</option>
+                <option>Evidence</option><option>Discovery</option>
+              </select>
+              <button data-map="discover">✦ Discover</button>
+            </div>
           </div>
         </div>
-        <div class="atlas-layers" hidden role="group" aria-label="Map layers">
-          <button data-layer="" aria-pressed="true">Overview</button>
-          <button data-layer="Ideas" aria-pressed="false">Ideas</button>
-          <button data-layer="Technology" aria-pressed="false">Technology</button>
-          <button data-layer="Evolution" aria-pressed="false">Evolution</button>
-          <button data-layer="Research" aria-pressed="false">Research</button>
-          <button data-layer="Parallel" aria-pressed="false">Parallel</button>
-          <button data-layer="Lens" aria-pressed="false">◎ Lens</button>
-          <button data-map="trail" title="Projects visited on this page">My trail</button>
-          <button data-map="all" aria-pressed="false">All links</button>
-        </div>
-        <div class="atlas-trails" hidden>
-          <span class="atlas-signal mono" role="status">Select a star or zoom into a group</span>
-          <div class="atlas-discover">
-            <select aria-label="Discover a route">
-              <option value="director">Director · Start here</option>
-              <option value="cinema">Cinematic journey</option>
-              <option value="surprise">Surprise me</option>
-              <optgroup label="Personal universe">
-                <option value="roots">University to AI research</option>
-                <option value="vision">Vision to agent testing</option>
-                <option value="gravity">Black holes to browser games</option>
-                <option value="china">Chinese culture to storytelling</option>
-                <option value="music">Music to speech recognition</option>
-                <option value="craft">Books to developer tools</option>
-              </optgroup>
-              <optgroup label="Guided expeditions">
-                <option value="theory">From Theory to Production</option>
-                <option value="voice">Machines That Speak</option>
-                <option value="horizon">Beyond the Event Horizon</option>
-                <option value="art">The Art of Agents</option>
-                <option value="school">From University to Open Source</option>
-              </optgroup>
-              <option value="book">From my book to computer vision</option>
-              <option value="ai">Explore my AI research</option>
-              <option value="far">Take me somewhere unexpected</option>
-              <option value="history">Follow the evolution of my work</option>
-              <option value="connect">Connect two projects</option>
-            </select>
-            <select data-intent aria-label="Route priority" title="How should I connect projects?">
-              <option>Meaning</option><option>Engineering</option><option>Evolution</option>
-              <option>Evidence</option><option>Discovery</option>
-            </select>
-            <button data-map="discover">✦ Discover</button>
-          </div>
-        </div>
+        <span class="atlas-signal mono" role="status">Select a star or zoom into a group</span>
         <div class="atlas-frame">
           <div class="atlas-stage">
             <canvas class="atlas-sky" tabindex="0" aria-label="Living universe. Use arrow keys to pick a galaxy and Enter to visit it."></canvas>
@@ -226,12 +242,11 @@
             <span class="atlas-hint mono">Drag to orbit · Select to explore</span>
           </div>
           <div class="atlas-index">
-            <label hidden><span aria-hidden="true"></span><input type="search" placeholder="Ask about projects or ideas" aria-label="Search projects, sites and repositories" autocomplete="off"></label>
             <div class="atlas-nav"></div>
             <div class="atlas-list"><a href="https://github.com/dKosarevsky">Browse GitHub</a></div>
           </div>
         </div>
-        <p class="atlas-caption" id="atlas-history" hidden>Open Lens to compare two routes. In Parallel, try Reality layers to see what holds the network together. Lime dots trace your visits on this page. Select a concept to trace its evolution. Try “What connects computer vision and agent evaluation?” Bright stars show activity. Rings mark births and stable releases from the latest 30 GitHub releases. Focus a galaxy for context or use All links for technical matches. Open a project to compare its Knowledge DNA. Replay shows creation, latest updates and up to 100 recent default-branch commits per original repository. Automatic links follow monthly observations where available. Earlier links, topics and groups are reconstructed from current evidence. Undated work appears at Present.</p>
+        <details class="atlas-guide"><summary>How to read this map</summary><p class="atlas-caption" id="atlas-history">Open Lens to compare two routes. In Parallel, try Reality layers to see what holds the network together. Lime dots trace your visits on this page. Select a concept to trace its evolution. Try “What connects computer vision and agent evaluation?” Bright stars show activity. Rings mark births and stable releases from the latest 30 GitHub releases. Focus a galaxy for context or use All links for technical matches. Open a project to compare its Knowledge DNA. Replay shows creation, latest updates and up to 100 recent default-branch commits per original repository. Automatic links follow monthly observations where available. Earlier links, topics and groups are reconstructed from current evidence. Undated work appears at Present.</p></details>
       </section>
     </section>
     <section class="outro wrap"><span class="eyebrow">MORE ON GITHUB</span><a href="https://github.com/dKosarevsky" target="_blank" rel="noopener noreferrer"><span>Keep exploring.</span><span aria-hidden="true">↗</span></a></section>

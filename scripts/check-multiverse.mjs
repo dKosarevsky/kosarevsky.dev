@@ -27,7 +27,7 @@ function harness() {
   const document = { ...target(), hidden: false };
   const window = target();
   const host = target();
-  const selectors = ['canvas', '[data-node-teleport]', '[data-node-reset]', '[data-node-status]', '[data-node-phase]', '[data-node-count]', '[data-node-progress]', '[data-node-entry]', '[data-node-exit]', '[data-node-retry]', '[data-node-world]'];
+  const selectors = ['canvas', '[data-node-teleport]', '[data-node-reset]', '[data-node-status]', '[data-node-phase]', '[data-node-count]', '[data-node-progress]', '[data-node-entry]', '[data-node-exit]', '[data-node-retry]', '[data-node-world]', '[data-node-action]'];
   const elements = Object.fromEntries(selectors.map(selector => [selector, target()]));
   host.querySelector = selector => elements[selector];
   function install(name, value) {
@@ -138,11 +138,14 @@ function sceneModule() {
     const controller = initMultiverse(h.host, { loadScene: async () => { throw new Error('Network unavailable'); } });
     h.intersect(true); h.step(); h.step(); await settle();
     assert.equal(h.host.dataset.scene, 'fallback');
-    assert.equal(h.elements['[data-node-teleport]'].disabled, true);
+    assert.equal(h.elements['[data-node-teleport]'].disabled, false);
     assert.equal(h.elements.canvas.tabIndex, -1);
     assert.equal(h.host.getAttribute('aria-busy'), 'false');
     assert.match(h.elements['[data-node-status]'].textContent, /still|unavailable/i);
     assert.equal(h.elements['[data-node-retry]'].hidden, false);
+    assert.equal(h.elements['[data-node-action]'].textContent, 'Next project →');
+    assert.equal(controller.teleport(),true);
+    assert.match(h.elements['[data-node-status]'].textContent,/Games/);
     controller.destroy();
   } finally { h.restore(); }
 }
@@ -179,7 +182,8 @@ function sceneModule() {
     assert.deepEqual(arrivals,[['Mirror','Interactive Games','#9abfff']]);
     assert.equal(h.elements['[data-node-world]'].textContent, 'U—02 MIRROR');
     assert.equal(h.elements['[data-node-entry]'].textContent, '→ EMBER');
-    assert.equal(h.elements['[data-node-teleport]'].getAttribute('aria-label'), 'Teleport to Ember');
+    assert.equal(h.elements['[data-node-teleport]'].getAttribute('aria-label'), 'Teleport to Research · Ember');
+    assert.equal(h.elements['[data-node-action]'].textContent, 'Teleport → Research');
     assert.match(h.elements['[data-node-status]'].textContent, /Mirror/);
     controller.destroy();
   } finally { h.restore(); }
