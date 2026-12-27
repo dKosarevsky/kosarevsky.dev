@@ -99,18 +99,18 @@ await build({
   logLevel: "info",
 });
 // The inspection lens is fetched only when explicitly selected.
-await build({entryPoints:['src/observatory.js','src/realities.js'],external:['./realities.js'],outdir:path.join(output,'assets'),bundle:true,format:'esm',target:'es2022',minify:true});
+await build({entryPoints:['src/wayfinder.js','src/observatory.js','src/realities.js'],external:['./realities.js'],outdir:path.join(output,'assets'),bundle:true,format:'esm',target:'es2022',minify:true});
 // The scheduled check compares the same compact index returned by delivery().
 await build({
   entryPoints:['atlas.js','atlas-panel.js','atlas-explore.js','atlas-layers.js'].map(file=>path.join(root,'assets',file)),
   outdir:path.join(output,'assets'),
   define:{__ATLAS_RELATIONS__:JSON.stringify(vocabulary(JSON.parse(/^export const knowledge = (.*);$/m.exec(index)[1])))},
-  external:['./realities.js','./observatory.js','./atlas-index.js','./atlas-panel.js','./atlas-explore.js','./atlas-layers.js'],
+  external:['./wayfinder.js','./realities.js','./observatory.js','./atlas-index.js','./atlas-panel.js','./atlas-explore.js','./atlas-layers.js'],
   bundle:true, format:'esm', target:'es2022', minify:true,
 });
 // Compress each independently cached entry. Public property names and
 // cross-module exports stay unchanged.
-for(const entry of ['atlas','atlas-panel','atlas-explore','atlas-layers','observatory','realities']){
+for(const entry of ['atlas','atlas-panel','atlas-explore','atlas-layers','wayfinder','observatory','realities']){
   const dest=path.join(output,'assets',entry+'.js');
   const {code}=await minify(await readFile(dest,'utf8'),{module:true,ecma:2022,compress:{passes:3}});
   await writeFile(dest,code);
@@ -126,7 +126,7 @@ const versionedReferences = {
   "assets/atlas-panel.js": ["./atlas-explore.js","./atlas-layers.js","./observatory.js"],
   "assets/observatory.js": ["./realities.js"],
   "assets/atlas-layers.js": ["./realities.js"],
-  "assets/atlas-explore.js": ["./evidence.bin"],
+  "assets/atlas-explore.js": ["./evidence.bin","./wayfinder.js"],
   "assets/multiverse.js": ["./multiverse-scene.js"],
 };
 const versions = new Map();

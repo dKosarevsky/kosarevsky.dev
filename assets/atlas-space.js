@@ -77,7 +77,7 @@ export function galaxies(graph,month) {
       if (!old || score>old.score || score===old.score && n.id<old.id) reps.set(g,{id:n.id,score});
     }
     const tier=/^(Databases|Service deployment|Web APIs|Web applications)$/.test(c.name) || c.facet==='f'?2:
-      /^(Administration panels|Telegram sign-in|Consent checks|Socket programming|SMTP delivery|Schema contracts|Agent environments|Language models|Text processing|Programming exercises|Python learning|Personal productivity|Generative audio|Developer productivity|Rust & Python|Data science|Agent skills|WebSocket streaming|University courses|Voice & sound|Model benchmarking)$/.test(c.name)?1:0;
+      /^(Administration panels|Telegram sign-in|Consent checks|Socket programming|Interactive visualization|Interactive storytelling|Schema contracts|Agent environments|Language models|Text processing|Programming exercises|Python learning|Personal productivity|Generative audio|Developer productivity|Rust & Python|Data science|Agent skills|WebSocket streaming|University courses|Voice & sound|Model benchmarking)$/.test(c.name)?1:0;
     const ids=[...reps.values()];
     ids.forEach((a,i)=>ids.slice(i+1).forEach(b=>connect(a.id,b.id,c.name,(a.score+b.score)/2,c.id,tier)));
   }
@@ -110,20 +110,15 @@ export function galaxies(graph,month) {
     const old=component.get(a),next=component.get(b);
     if(old===next) continue;
     if(tier) graph.lanes.add(key);
-    for(const [h,v] of component) if(v===old) component.set(h,next);
-  }
-  for (const g of sky) {
-    // Show intersections as an intermediate zoom level. Keep peer galaxies reachable.
-    const seen=new Set();
-    g.clusters=[];
-    const constellations=g.name==='Engineering' ? [...graph.concepts,...graph.tech.filter(h=>h.children.length<=12)]:graph.concepts;
-    for (const c of constellations) {
-      const members=c.children.filter(n=>g.children.includes(n));
-      const key=members.map(n=>n.id).sort().join('|');
-      if (members.length<2 || members.length===g.children.length || seen.has(key)) continue;
-      seen.add(key);
-      g.clusters.push({...c,children:members});
+    // Only a spanning-tree edge can be a cut. Test it against every tier.
+    const seen=new Set([a]);
+    for(const x of seen)for(const [y] of x.portals)
+      if(x!==a||y!==b)seen.add(y);
+    if(!seen.has(b)){
+      (a.cuts ||= []).push(b);
+      (b.cuts ||= []).push(a);
     }
+    for(const [h,v] of component) if(v===old) component.set(h,next);
   }
   return graph;
 }
@@ -249,7 +244,7 @@ export function createSky(canvas,select) {
       ctx.setLineDash(dim?[1,4]:strength<.64?[3,6]:[]);
       const p=positions.get(a),q=positions.get(b);
       const active=hot===a||hot===b;
-      ctx.strokeStyle=dim?'#a4d7f480':fresh?'#eaffbd':a.color+(active?'c0':hot?'09':strength>.8?'70':strength>=.64?'42':'27');
+      ctx.strokeStyle=a.cuts?.includes(b)&&(!hot||active)?'#ffda8cba':dim?'#a4d7f480':fresh?'#eaffbd':a.color+(active?'c0':hot?'09':strength>.8?'70':strength>=.64?'42':'27');
       let mx=(p.x+q.x)*.5+(p.y-q.y)*.14,my=(p.y+q.y)*.5+(q.x-p.x)*.14;
       if (lens) [mx,my]=bend(mx,my);
       if(active || !hot && strength>.5) {

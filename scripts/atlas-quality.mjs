@@ -1,4 +1,4 @@
-import {judgment} from './atlas-feedback.mjs';
+import {judgment,reviewCategory} from './atlas-feedback.mjs';
 import {partition} from '../src/realities.js';
 import {network} from './atlas-web.mjs';
 
@@ -126,6 +126,44 @@ import {ranked,routesFrom,chronological,destinations} from '../assets/atlas-expl
 
 // Offline diagnostics use the same paths and date semantics as the site.
 // No scores for unlabelled recommendations, no invented project links.
+export function topThree(g){
+  return g.sky.map(h=>{
+    const slots=destinations({...g,intent:'Meaning'},h.portals).slice(0,3);
+    const votes=slots.map(([t,[r]])=>judgment(h.name,t.name,r));
+    const batch=slots.map(([t,[r]])=>reviewCategory(h.name,t.name,r)).filter(Boolean);
+    return {name:h.name,hits:votes.filter(Boolean).length,judged:votes.filter(v=>v!=null).length,
+      available:slots.length,batch,top:slots.map(([t])=>t.name)};
+  });
+}
+
+const clean=s=>s.replace(/[^a-zA-Z0-9 .&_-]/g,'').slice(0,65);
+export function qualityReport(g,k){
+  const table=topThree(g);
+  const ratio=(n,total)=>total?Math.round(n*100/total)+'% ('+n+'/'+total+')':'Pending (0 reviewed)';
+  const reviews=Object.entries(k.reviews||{}).filter(([repo])=>k.predictions?.[repo]);
+  const accuracy=i=>ratio(reviews.filter(([repo,[,label]])=>k.predictions[repo][i]===label).length,reviews.length);
+  const compact=name=>name.toLowerCase().replace(/[^a-z0-9]/g,'');
+  const similar=[];
+  const nodes=g.roots.filter(n=>n.role);
+  for(const [i,a] of nodes.entries())for(const b of nodes.slice(i+1)){
+    if(compact(a.name).length>=4 && compact(a.name)===compact(b.name))similar.push(clean(a.id)+' / '+clean(b.id));
+  }
+  const sample=g.bridges.flatMap(([a,b])=>a.portals.find(([t])=>t===b)[1].map(c=>reviewCategory(a.name,b.name,c))).filter(Boolean);
+  const newSlots=table.flatMap(row=>row.batch);
+  const total=field=>table.reduce((sum,row)=>sum+row[field],0);
+  return [
+    '### First predictions and route quality',
+    'First later review · repository only '+accuracy(1)+' · assisted '+accuracy(2)+' · awaiting review '+(Object.keys(k.predictions||{}).length-reviews.length),
+    'Similar names to check (no automatic merge) · '+(similar.join(', ')||'none'),
+    'V14 review by exact path · '+['task','technique','incidental'].map(v=>v+' '+sample.filter(y=>y===v).length).join(' · '),
+    'Meaning top three · task matches among judged slots '+ratio(total('hits'),total('judged'))+
+      ' · V14 review subset '+ratio(newSlots.filter(c=>c==='task').length,newSlots.length),
+    'Slots are directional. A galaxy with fewer than three destinations contributes only its available results. These are editorial ratings, not an independent model test.',
+    '', '| Galaxy | Top destinations | Matches / judged | Available | V14 review |','|---|---|---|---|---|',
+    ...table.map(r=>'| '+clean(r.name)+' | '+r.top.map(clean).join(', ')+' | '+r.hits+'/'+r.judged+' | '+r.available+' | '+r.batch.join(', ')+' |')
+  ].join('\n');
+}
+
 export function routeAudit(data) {
   const k=data.knowledge,g=galaxies(snapshot(makeAtlas(projects,data),null,k));
   const nodes=g.roots.filter(n=>n.role),text=[],baseline=new Map();
@@ -159,6 +197,8 @@ export function routeAudit(data) {
         .filter(([,n])=>n>=2).sort((a,b)=>b[1]-a[1]).slice(0,5));
       for(const n of nodes)n.traffic=k.traffic[n.id];
     }
+    const hubs=[...counts].filter(([,v])=>v>=reached*.2).sort((a,b)=>b[1]-a[1]);
+    if(hubs.length)text.push(intent+' transfer points ≥20% '+hubs.map(([id,n])=>clean(id)+' '+n+'/'+reached).join(', '));
     const top=g.sky.flatMap(h=>destinations(g,h.portals).slice(0,3).map(([t,[reason]])=>judgment(h.name,t.name,reason)));
     const judged=top.filter(v=>v!=null);
     text.push(intent+' reachable '+reached+'/'+pairs+', ≤4 hops '+short+', technical detours '+weak+', peak transit '+Math.max(0,...counts.values())+
@@ -174,15 +214,18 @@ export function routeAudit(data) {
     const common=left.filter(x=>right.includes(x));
     if(common.length>=2)patterns.push(a.id+' ↔ '+b.id+' / '+common.join(', '));
     const shared=h=>h.children.includes(a)&&h.children.includes(b)&&h.children.length<=6;
-    const terms=g.concepts.filter(shared),tools=g.tech.filter(shared);
-    if(terms.length>=2||terms.length&&tools.length)
-      gaps.push([terms.length*2+tools.length,a.id,b.id]);
+    const terms=g.concepts.filter(h=>shared(h)&&!technical.has(h.id)&&!['f','t'].includes(h.facet));
+    const names=new Set(terms.map(h=>h.name));
+    const independent=terms.filter(h=>!names.has(k.detail?.parents?.[h.name]));
+    const tools=g.tech.filter(h=>shared(h)&&[a,b].every(p=>{
+      const slot=k.tech[h.name].findIndex(([id])=>id===p.id);
+      return k.detail?.roles?.[h.name]?.[slot]?.split(' + ').includes('Runtime');
+    }));
+    if(independent.length>=2||independent.length&&tools.length)
+      gaps.push([independent.length*2+tools.length,a.id,b.id,[...independent,...tools].map(h=>clean(h.name)).join(' + ')]);
   }
-  const reviews=Object.entries(k.reviews||{});
-  text.push('First raw / assisted predictions versus first review '+[1,2].map(i=>
-    reviews.filter(([repo,[,label]])=>k.predictions[repo][i]===label).length+'/'+reviews.length).join(', '));
   text.push('README discrepancies '+Object.keys(k.detail?.conflicts||{}).length);
   text.push('Possible file flows or shared implementation patterns (review only) '+(patterns.slice(0,6).join(', ').replace(/[^\w. →↔,/-]/g,'')||'none'));
-  text.push('Candidates for review only '+gaps.sort((a,b)=>b[0]-a[0]).slice(0,8).map(([,a,b])=>(a+' ↔ '+b).replace(/[^\w. ↔/-]/g,'')).join(', '));
-  return text.join(' · ');
+  text.push('Candidates for review only '+gaps.sort((a,b)=>b[0]-a[0]).slice(0,8).map(([,a,b,why])=>clean(a)+' ↔ '+clean(b)+' ('+why+')').join(', '));
+  return text.join(' · ')+'\n\n'+qualityReport(g,k);
 }

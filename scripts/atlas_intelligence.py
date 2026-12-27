@@ -62,7 +62,7 @@ def symbols(file, text):
 def role(name, row, doc):
     origin, *rest = row
     file = rest[0] if rest else ''
-    if origin=='test':
+    if origin=='test' or re.search(r'(^|/)(tests?|__tests__)/|(^|/)test_|[._](test|spec)\.',file):
         return 'Test'
     if name in ('Docker','Docker Compose','GitHub Actions'):
         return 'Infrastructure'
@@ -74,7 +74,8 @@ def role(name, row, doc):
         return 'Test'
     if name=='SQLite' and re.search(r'spool|cache|tempfile',doc['files'].get(file,''),re.I):
         return 'Storage'
-    if re.search(r'^(?:experiments?|benchmarks?|labs?[_/])',file) or re.search(r'\bexperiments?\b',doc.get('copy') or '',re.I):
+    if re.search(r'(^|/)(?:experiments?|benchmarks?|labs?)(?:[_/.-]|$)',file) or (
+            not file and re.search(r'\bexperiments?\b',doc.get('copy') or '',re.I)):
         return 'Experiment'
     if origin=='import':
         return 'Runtime'

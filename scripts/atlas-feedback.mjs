@@ -5,16 +5,22 @@ import {network} from './atlas-web.mjs';
 const review=JSON.parse(readFileSync(new URL('./atlas-reviewed.json',import.meta.url),'utf8'));
 const key=(a,b)=>[a,b].sort().join('|');
 const labels=new Map();
-const signatures=new Map();
+const signatures=new Map(),batch=new Map();
 function signature(a,b,path,type) {
   return JSON.stringify([key(a,b),type,path[0]<path.at(-1)?path:[...path].reverse()]);
 }
-for(const [a,b,v,path,type] of review) {
+for(const [a,b,v,path,type,category] of review) {
   if(!labels.has(key(a,b)))labels.set(key(a,b),v);
   const id=signature(a,b,path,type);
   if(signatures.has(id))throw Error('Duplicate review '+id);
   signatures.set(id,v);
+  if(category)batch.set(id,category);
 }
+// Blind to ranking: these categories are used only in offline diagnostics.
+export function reviewCategory(a,b,reason){
+  return batch.get(signature(a,b,reason.path,reason.type||'concept'));
+}
+
 export function judgment(a,b,reason) {
   return reason?signatures.get(signature(a,b,reason.path,reason.type||'concept')):labels.get(key(a,b));
 }

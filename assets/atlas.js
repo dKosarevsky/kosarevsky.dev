@@ -30,8 +30,8 @@ export function initAtlas(host,projects,motion) {
   $('.atlas-controls').hidden=!sky;
   $('.atlas-layers').hidden=!sky;
   if (!sky) $('.atlas-stage').hidden=true;
-  $('.atlas-nav').textContent='Living Universe 13.0 · '+graph.sky.length+' galaxies';
-  signal.textContent='Select a galaxy to explore its projects.';
+  $('.atlas-nav').textContent='Living Universe 14.0 · '+graph.sky.length+' galaxies';
+  signal.textContent='Select a galaxy. Gold marks the only crossing between regions.';
   list.replaceChildren();
   if(roots.some(n=>n.arrived)){
     const recent=document.createElement('button');

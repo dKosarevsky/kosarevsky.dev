@@ -16,7 +16,7 @@ const cacheEdges = new Set([
   'assets/app.js:assets/tours.js', 'assets/app.js:assets/projects.js', 'assets/app.js:assets/multiverse.js',
   'assets/app.js:assets/atlas.js', 'assets/atlas.js:assets/atlas-index.js',
   'assets/atlas.js:assets/atlas-panel.js','assets/atlas-panel.js:assets/atlas-explore.js','assets/atlas-panel.js:assets/atlas-layers.js',
-  'assets/atlas-panel.js:assets/observatory.js',
+  'assets/atlas-panel.js:assets/observatory.js','assets/atlas-explore.js:assets/wayfinder.js',
   'assets/observatory.js:assets/realities.js','assets/atlas-layers.js:assets/realities.js',
   'assets/multiverse.js:assets/multiverse-scene.js',
 ]);
@@ -157,6 +157,9 @@ const realities=gzipSync(await readFile(path.join(root,'assets/realities.js'))).
 console.log('Network split and comparison / all with these tools (gzip bytes)',realities,atlasBytes+lens+realities);
 assert.ok(realities<3*1024 && atlasBytes+lens+realities<56*1024,'On-demand comparison budget');
 assert.ok(lens<3*1024 && atlasBytes+lens<53*1024,'Combined atlas with inspection lens');
+const details=gzipSync(await readFile(path.join(root,'assets/wayfinder.js'))).length;
+console.log('On-demand evidence details and route comparison (gzip bytes)',details);
+assert.ok(details<4*1024 && atlasBytes+lens+realities+details<60*1024,'Route comparison budget');
 const initial=atlasBytes-routes-panel-layers;
 assert.ok(layers<10*1024,'Optional layers and flight budget');
 console.log('Optional layers and flights (gzip bytes)',layers);

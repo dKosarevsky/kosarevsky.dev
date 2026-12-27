@@ -735,3 +735,71 @@ test('a collection needs independent support and stable membership to become a h
   stabilize(sample(),k);
   assert.deepEqual(k.homes,['Task']);
 });
+
+import {scope,paths as comparePaths} from '../src/wayfinder.js';
+import {clusters,search} from '../assets/atlas-story.js';
+import {qualityReport,topThree} from './atlas-quality.mjs';
+import {reviewCategory} from './atlas-feedback.mjs';
+
+test('route comparison preserves endpoints, merges identical walks and separates weak shortcuts',()=>{
+  const nodes=['a','b','c','d'].map(id=>({id,name:id,role:'Project',group:0}));
+  const g=snapshot(nodes,null,{edges:[['a','b','ref',99],['b','c','domain',80],['c','d','ref',99]],
+    tech:{Python:[['a'],['d']]},concepts:{},systems:{}});
+  const {options,missing}=comparePaths(g,['a','b','c','d'],routing);
+  assert.deepEqual(options.map(r=>r.walk),[['a','b','c','d'],['a','Technology:Python','d']]);
+  assert.deepEqual(options[1].stack,['Technology:Python']);
+  assert.equal(options[0].delta,1);
+  assert(options[0].current);
+  assert.deepEqual(missing,['Evidence']);
+  for(const row of options)assert(validWalk(g.edges,row.walk));
+  const cut={...g,edges:g.edges.filter(e=>e[2]!=='tech' && e[2]!=='domain')};
+  assert.deepEqual(comparePaths(cut,['a','d'],routing).options,[]);
+});
+
+test('a cut is a unique crossing even after adding contextual and engineering routes',()=>{
+  const g=galaxies(snapshot(makeAtlas(projects)));
+  for(const [a,b] of g.bridges){
+    const seen=new Set([b]);
+    for(const h of seen)for(const [next] of h.portals)if(h!==b||next!==a)seen.add(next);
+    assert.equal(!!a.cuts?.includes(b),!seen.has(a));
+    assert.equal(!!b.cuts?.includes(a),!seen.has(a));
+  }
+  for(const h of g.sky){
+    clusters(h,g);
+    assert(h.clusters.every(c=>c.children.length>=2 && c.children.every(n=>h.children.includes(n))));
+  }
+});
+
+test('distinguish scope, direction, model suggestions and names that sound alike',()=>{
+  const sample=['a','b','inspired',95,'docs/case-studies/uncertain-write/README.md',118];
+  assert.match(scope(sample),/Case study · uncertain-write/);
+  assert.equal(explain(sample,'a'),'Case inspired by');
+  assert.equal(explain(sample,'b'),'Inspired a case in');
+  assert.match(explain(['a','b','similar',60,'Agent design'],'a'),/Hypothesis/);
+  assert.equal(scope(['a','b','uses',99,'.github/workflows/publish.yml']),'CI workflow');
+  assert.equal(scope(['a','iu7','ref',96,'README.md']),'Course archive');
+  const g=snapshot(makeAtlas(projects));
+  g.story=story(g);
+  for(const n of g.nodes)n.search=n.name.toLowerCase();
+  for(const name of ['anima dao','animadao']){
+    const hits=search(g.nodes,g,name);
+    assert.equal(hits[0].name.toLowerCase(),name);
+    assert.deepEqual(new Set(hits.slice(0,2).map(n=>n.id)),new Set(['anima-dao','AnimaDao']));
+  }
+});
+
+test('new editorial batch scores exact witnesses only, with per-galaxy denominators',()=>{
+  const path=['smtp_client','Concept:SMTP delivery','jun'];
+  assert.equal(reviewCategory('Learning','BMSTU',{path:[...path].reverse()}),'task');
+  assert.equal(reviewCategory('Learning','BMSTU',{path:['other',...path.slice(1)]}),undefined);
+  const g=galaxies(snapshot(makeAtlas(projects)));
+  const scores=topThree(g);
+  assert.equal(scores.length,g.sky.length);
+  assert(scores.every(s=>s.hits<=s.judged&&s.judged<=s.available&&s.available<=3));
+  assert.match(qualityReport(g,{}),/Pending \(0 reviewed\)/);
+  assert.match(qualityReport(g,{reviews:{x:['2026-03',2]},predictions:{x:['2026-02',1,2]}}),/assisted 100% \(1\/1\)/);
+  const k={topics:{a:1},raw:{'o/a':2},concepts:{}};
+  observations({predictions:{'o/a':['2026-13',1,1]}},k,[{id:'a',repo:'o/a',label:1}],'2026-03');
+  assert.deepEqual(k.predictions,{});
+  assert.deepEqual(k.reviews,{});
+});

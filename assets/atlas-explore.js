@@ -201,58 +201,15 @@ export function validWalk(edges,ids) {
 }
 
 let citations;
-export async function why(panel,edge,byId,el,explain) {
-  let data;
-  const [from,to,type]=edge;
-  if (edge.digest && !['domain','similar','archived'].includes(type)) {
-    try {
-      data=await sources(edge.digest);
-      edge.proofs=data.proofs.filter(([a,b])=>a===from&&b===to || a===to&&b===from);
-      if (type==='tech') edge.source=data.tech[byId.get(to).name][edge.slot];
-    } catch {
-      citations=null;
-      panel.append(el('p','Sources unavailable. Reload to retry.'));
-      return;
-    }
-  }
-  if(edge.frequency)panel.append(el('small',edge.frequency+' projects · '+(edge.frequency>=7?'broad topic':'narrow topic')));
-  if (edge.cut) panel.append(el('p','Without this idea, the map splits into separate groups unless you include technology links.'));
-
-  const proof=(id,file,line)=>cite(panel,el,byId.get(id),data,file,line);
-  if (edge.observed) panel.append(el('small','Link recorded · '+edge.observed));
-  let last;
-  for (const [a,b,kind,weight,detail,line,left,right] of [edge,...edge.proofs||[]]) {
-    const x=byId.get(a).name, y=byId.get(b).name;
-    const verb=!['domain','similar','stack','course','tech','concept'].includes(kind);
-    const reason=kind==='inspired' && detail?.includes('/case-studies/')?'A case in '+x+' draws on an example from '+y:verb ? x+' · '+explain([a,b,kind],a)+' · '+y :
-      kind==='stack' ? 'Both projects list '+detail+' as a dependency' :
-      kind==='domain' ? 'I paired these projects around a shared idea — '+detail :
-      kind==='tech' ? x+' · '+y :
-      kind==='course' ? x+' links to '+y+' in the BMSTU course archive' :
-      kind==='concept' ? x+' explores '+y :
-      'E5 matched their descriptions'+(detail?' around '+detail:'');
-    const [source,file]=edge.source||[];
-    const role=data?.detail?.roles[y]?.[edge.slot]||'Project';
-    const hit=data?.detail?.features[a]?.[y];
-    const conflict=kind==='tech' && data?.detail?.conflicts?.[a]?.[y];
-    if(conflict){
-      panel.append(el('small','Review · README may contradict the sample'));
-      proof(a,'README.md',conflict);
-    }
-    const tag=kind==='tech'?role+' · '+(source==='import'||source==='test'?'Observed':source==='manifest'?'Declared':'Indicative')+' · '+({test:'Test import',tree:'File',language:'GitHub language',import:'Code import',manifest:'Manifest',description:'Author description'})[source]:
-      kind==='concept'?hit?.[2]||origin(source):verb || kind==='course'?'Source-backed':kind==='similar'?'Inferred':kind==='domain'?'Handpicked':kind==='stack'?'Shared package':'Shared topic';
-    if (last!==reason) panel.append(el('p',reason+'.'),el('small',tag+(['concept','tech'].includes(kind)?'':kind==='domain'?' · suggested reading':' · evidence '+weight+'/100')));
-    last=reason;
-    if (kind==='concept' && hit) proof(a,...hit);
-    else if (kind==='tech') proof(a,edge.source[1],edge.source[2]);
-    else if (kind==='stack') { proof(a,line,left); proof(b,line,right); }
-    else if ((verb && kind!=='archived') || kind==='course') proof(a,detail,line);
-  }
-  const more=(type==='tech'||type==='concept')&&data?.detail?.more?.[from]?.[type==='tech'?to:byId.get(to).name];
-  if(more) for(const [file,line,role] of type==='tech'?more:[more]){
-    panel.append(el('small',role));
-    proof(from,file,line);
-  }
+async function guide(box,fn){
+  try { await fn(await import('./wayfinder.js')); }
+  catch { box.append('Could not load details. Please retry.'); }
+}
+export function why(box,...args){
+  return guide(box,m=>m.why(box,...args,{sources,cite,origin}));
+}
+export function compare(box,graph,ids,el,go){
+  return guide(box,m=>m.compare(box,graph,ids,el,go,{ranked,route,shortest,validWalk,chronological}));
 }
 
 // Editorial questions set the endpoints. Compute every hop from the visible slice.

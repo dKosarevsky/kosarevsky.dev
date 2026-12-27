@@ -31,7 +31,13 @@ export function story(graph) {
 
 export function search(nodes,graph,q) {
   const hits=new Map();
-  for (const n of nodes) if (n.search.includes(q)) hits.set(n,n.name.toLowerCase().startsWith(q)?1:3);
+  if(/^anima[ -]?dao$/.test(q)){
+    for(const id of ['AnimaDao','anima-dao']){
+      const n=graph.byId.get(id);
+      if(n)hits.set(n,n.name.toLowerCase()===q?-2:-1);
+    }
+  }
+  for (const n of nodes) if (!hits.has(n) && n.search.includes(q)) hits.set(n,n.name.toLowerCase().startsWith(q)?1:3);
   for (const group of [graph.systems,graph.concepts,graph.tech,graph.story]) {
     for (const h of group) {
       const name=h.name.toLowerCase();
@@ -42,4 +48,27 @@ export function search(nodes,graph,q) {
     }
   }
   return [...hits].sort((a,b)=>a[1]-b[1]).map(([n])=>n);
+}
+
+// Use the current slice, including its active overlays. In Engineering
+// separate tasks from implementation tools, keeping every star selectable.
+export function clusters(g,graph){
+  if (!g.portals || g.clusters) return;
+  const seen=new Set();
+  g.clusters=[];
+  for(const c of graph.concepts){
+    const children=c.children.filter(n=>g.children.includes(n));
+    const key=children.map(n=>n.id).sort().join('|');
+    if(children.length<2||children.length===g.children.length||seen.has(key))continue;
+    seen.add(key);
+    g.clusters.push({...c,children});
+  }
+  if(g.id==='Sky:Engineering'){
+    g.tasks=new Map();
+    for(const n of g.children){
+      const task=graph.concepts.filter(c=>c.children.includes(n))
+        .sort((a,b)=>a.children.length-b.children.length)[0]?.name;
+      if(task)g.tasks.set(n,task);
+    }
+  }
 }

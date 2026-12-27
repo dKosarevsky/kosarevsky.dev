@@ -156,15 +156,15 @@ export function observations(old,k,docs,month) {
   for (const {repo,id,stub,label} of docs) {
     if (!repo || stub) continue;
     const record=old?.predictions?.[repo];
-    if (Array.isArray(record) && record.length===3 && valid(record[0]) &&
-        record.slice(1).every(n=>Number.isInteger(n)&&n>=0&&n<=7)) k.predictions[repo]=record;
-    else if (Object.hasOwn(k.raw||{},repo)) k.predictions[repo]=[month,k.raw[repo],k.topics[id]];
-    // Freeze the first later human judgment independently of subsequent reclassification.
-    if (!k.predictions[repo]) continue;
-    const review=old?.reviews?.[repo];
     const group=x=>Number.isInteger(x)&&x>=0&&x<=7;
-    if(Array.isArray(review)&&valid(review[0])&&group(review[1]))k.reviews[repo]=review;
-    else if(group(label)&&record)k.reviews[repo]=[month,label];
+    const kept=Array.isArray(record)&&record.length===3&&valid(record[0])&&record.slice(1).every(group);
+    if(kept)k.predictions[repo]=record;
+    else if (label==null && group(k.raw?.[repo]) && group(k.topics?.[id])) k.predictions[repo]=[month,k.raw[repo],k.topics[id]];
+    // Freeze the first later human judgment independently of subsequent reclassification.
+    if (!kept) continue;
+    const review=old?.reviews?.[repo];
+    if(Array.isArray(review)&&valid(review[0])&&review[0]>=record[0]&&group(review[1]))k.reviews[repo]=review;
+    else if(group(label))k.reviews[repo]=[month,label];
   }
   delete k.raw;
 }
