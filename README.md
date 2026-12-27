@@ -2,7 +2,12 @@
 
 A personal studio for software, games, books, agent architecture and AI-assisted music as Anima Dao. Static HTML, CSS and JavaScript modules, with a locally bundled Three.js scene.
 
-## Living Universe 13.0
+## Living Universe 14.0
+
+- Pick a project, choose **Find a path**, then **Compare paths**. Deep meaning excludes four broad infrastructure topics as intermediate stops. Fewest hops includes the whole technology graph. Identical paths share a row. A gold step marks a shared tool or infrastructure. An unavailable Evidence route stays empty.
+- Removing a gold crossing on the galaxy map would disconnect regions, considering all tiers. In Engineering, task groups and tool lists follow the active time slice. Search for either spelling of Anima Dao to see music and dependency analysis separately.
+- **Why connected?** shows source scope, file role or E5 signal. E5 suggestions scoring below 65 carry the Hypothesis label. The comparison and evidence module loads on demand, capped at 4 KiB gzip. The overview including the index remains under 20 KiB gzip.
+- The Actions summary records each galaxy’s top three available Meaning destinations. The optional sixth field of an exact review in `scripts/atlas-reviewed.json` identifies the v14 batch by shared task, technique or incidental detail. These judgments never train or rank the graph. The denominator counts reviewed directional slots. First predictions are frozen before a later editorial label and removed with withdrawn repositories. Transfer points at or above 20%, possible name collisions and missing links are review prompts only.
 
 - The build renders the whole catalog in HTML. Six picks are shown by default when JavaScript runs. The full catalog and filters have shareable URLs such as `?category=games#projects`. Links to individual projects reveal hidden cards.
 - Edit `scripts/studio.mjs` for the featured order, artwork and three static project stories. The build adds their URLs to the sitemap. Original JPEG files in `src/previews` stay out of the public build.

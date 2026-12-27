@@ -1,4 +1,4 @@
-import {story,search} from './atlas-story.js';
+import {story,search,clusters} from './atlas-story.js';
 import { drawAtlas } from './atlas-view.js';
 
 export function initPanel(host, all, motion, {stats,groups,slice,explain,sky,months}) {
@@ -110,6 +110,10 @@ export function initPanel(host, all, motion, {stats,groups,slice,explain,sky,mon
       button.classList.add('atlas-relation');
       button.lastElementChild.textContent = reason;
     }
+    if(typeof reason!=='string' && matches && n.name==='AnimaDao')button.lastElementChild.textContent='Dependency analysis'+(n.hub?' · Family':'');
+    if(typeof reason!=='string' && matches && n.id==='anima-dao')button.lastElementChild.textContent='Music';
+    if(typeof reason!=='string' && n.cuts?.length && n.portals.length===1)button.lastElementChild.textContent='One exit';
+    if(typeof reason!=='string' && branch?.tasks?.has(n))button.lastElementChild.textContent=branch.tasks.get(n);
     if(n.arrived && !month) button.firstChild.prepend('New · ');
     button.onclick = () => choose(n,true);
     button.onpointerenter = button.onfocus = () => highlight(n);
@@ -155,7 +159,7 @@ export function initPanel(host, all, motion, {stats,groups,slice,explain,sky,mon
     };
     target.append(box);
   }
-  let destination='';
+  let destination='',comparing=false;
   function share(ids) {
     const button=el('button','Copy link');
     button.onclick=async()=>{
@@ -184,6 +188,20 @@ export function initPanel(host, all, motion, {stats,groups,slice,explain,sky,mon
       const ids=tracing.map(n=>n.id);
       share(ids);
       flights=null;
+
+      const compare=el('details','','route-compare');
+      compare.append(el('summary','Compare paths'));
+      compare.ontoggle=()=>{
+        if(!compare.isConnected)return;
+        comparing=compare.open;
+        if(comparing && compare.childElementCount===1)explore(t=>t.compare(compare,graph,ids,el,(path,mode)=>{
+          graph.intent=intent.value=mode;
+          trace(path);
+          list.querySelector('.route-compare summary').focus({preventScroll:true});
+        }));
+      };
+      list.append(compare);
+      compare.open=comparing;
       const options=el('div');
       list.append(options);
       explore(()=>effects(({parallel})=>{
@@ -241,7 +259,7 @@ export function initPanel(host, all, motion, {stats,groups,slice,explain,sky,mon
       signal.textContent=month ? (chapter?chapter.name+' · ':'')+ (born.length ? 'New group · '+born.map(h=>h.name).join(' / ') :
         active[0][1] ? 'Most active · '+active[0][0]+' · '+active[0][1]+' commits' : 'GitHub history · '+month)
         : arrival && branch?.name===arrival.system ? arrival.name+' / '+arrival.system :
-        openSky() && layer==='Lens'?'Select a crossing in the list or focus a galaxy.':openSky() && graph.dual?'Each beam follows one project. Pick a group.':openSky()?'Each bright star is a project. Select a galaxy.':'Select a star or zoom into a group';
+        openSky() && layer==='Lens'?'Select a crossing in the list or focus a galaxy.':openSky() && graph.dual?'Each beam follows one project. Pick a group.':openSky()?(graph.sky.some(g=>g.cuts)?'Gold arcs mark unique crossings.':'Pick a galaxy.'):'Select a star or zoom into a group';
     }
     if (month && graph.since && month>=graph.since) {
       const delta=graph.changes.filter(r=>r[0]===month);
@@ -256,11 +274,12 @@ export function initPanel(host, all, motion, {stats,groups,slice,explain,sky,mon
       b.onclick = back;
       nav.append(b);
     }
-    const title = el('span',selected ? selected.role || selected.kind : matches ? matches.length+' results' : branch?.name || ({sky:(layer||'Living Universe 13.0')+' · '+graph.sky.length+(layer?' groups':' galaxies'),story:'My story',tech:'Technology',topics:'Explore by topic',concepts:'Shared ideas',systems:'Explore ecosystems'})[mode]);
+    const title = el('span',selected ? selected.role || selected.kind : matches ? matches.length+' results' : branch?.name || ({sky:(layer||'Living Universe 14.0')+' · '+graph.sky.length+(layer?' groups':' galaxies'),story:'My story',tech:'Technology',topics:'Explore by topic',concepts:'Shared ideas',systems:'Explore ecosystems'})[mode]);
     title.setAttribute('role','status');
     nav.append(title);
+    if(!tracing?.length)comparing=false;
     if (tracing) {
-      title.textContent = tracing.length ? (unexpected?'Discovery':'Best path') : 'Find a path';
+      title.textContent = tracing.length ? graph.intent : 'Find a path';
       return renderPaths();
     }
     if (selected) {
@@ -375,7 +394,7 @@ export function initPanel(host, all, motion, {stats,groups,slice,explain,sky,mon
         if(routes.length<branch.portals.length)links.append(el('p','All links shows other priorities.'));
         for (const [target,choices,strength] of routes) {
           const [best,...others]=choices;
-          const btn=row(target,best.label+' ↗');
+          const btn=row(target,(branch.cuts?.includes(target)?'Only crossing · ':'')+best.label+' ↗');
           btn.onclick=()=>journey(best.path,true);
           links.append(btn);
 
@@ -393,7 +412,18 @@ export function initPanel(host, all, motion, {stats,groups,slice,explain,sky,mon
         });
       }
       if (!branch && !matches && mode==='story') list.append(el('p','Chapters begin with the earliest dated repository in each field.','atlas-note'));
-      if (branch?.clusters?.length && !matches) list.append(el('small','Constellations · Zoom into a theme','atlas-label'));
+      if (branch?.clusters?.length && !matches) {
+        if(branch.id==='Sky:Engineering'){
+          const more=el('details','','atlas-portals');
+          more.append(el('summary','Group by tool'));
+          for(const h of graph.tech){
+            const children=h.children.filter(n=>branch.children.includes(n));
+            if(children.length>1)more.append(row({...h,children,parentGalaxy:branch}));
+          }
+          list.append(more);
+        }
+        list.append(el('small',branch.id==='Sky:Engineering'?'Group by task':'Constellations · Zoom into a theme','atlas-label'));
+      }
       const items = visibleItems();
       if (mode!=='sky' && overview.length>12 && items!==overview && !matches && !branch) {
         const more=el('button','More '+(mode==='concepts'?'concepts':'groups')+'  '+(page+1)+' / '+Math.ceil(overview.length/12)+' →','atlas-more');
@@ -471,6 +501,8 @@ export function initPanel(host, all, motion, {stats,groups,slice,explain,sky,mon
         mode = ({Ecosystem:'systems',Concept:'concepts',Technology:'tech',Person:'story',Milestone:'story',Institution:'story'})[n.kind]||mode;
         updateMode();
       }
+      if(n.parentGalaxy)parent=n.parentGalaxy;
+      clusters(n,graph);
       branch = n;
     } else {
       if(n.role)trail.add(n.id);

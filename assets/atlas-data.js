@@ -52,8 +52,14 @@ export function connections(nodes, knowledge = index.knowledge) {
   return [...edges.values()].sort((a,b)=>b[3]-a[3]);
 }
 
-function describe([a,,kind,,detail], from) {
-  return {
+function special([a,,kind,weight,detail], from) {
+  if(kind==='similar')return (weight<65?'Hypothesis':'E5 suggestion')+(detail?' · '+detail:'');
+  if(kind==='inspired' && detail?.includes('/case-studies/'))return a===from?'Case inspired by':'Inspired a case in';
+}
+
+function describe(edge, from) {
+  const [a,,kind,,detail]=edge;
+  return special(edge,from) || {
     case:a===from?'Studies a case from':'Featured in a case study',
     documents:a===from?'Documents':'Documented by',method:'Shares a method',
     verifies:a===from?'Verifies':'Verified by',
@@ -80,7 +86,6 @@ function describe([a,,kind,,detail], from) {
     concept: a === from ? 'Explores this concept' : 'Project in this concept',
     domain: detail,
     ref: a === from ? 'Links to this project' : 'Links here',
-    similar: detail ? 'Similar work · '+detail : 'Similar descriptions',
     stack: 'Both use '+detail,
   }[kind];
 }
@@ -98,7 +103,8 @@ export function explain(edge,from){
   const [a,,kind,,detail]=edge;
   if(kind==='domain')return detail;
   if(kind==='stack')return 'Both use '+detail;
-  if(kind==='similar')return detail?'Similar work · '+detail:'Similar descriptions';
+  const label=special(edge,from);
+  if(label)return label;
   return __ATLAS_RELATIONS__[kind][a===from?0:1];
 }
 

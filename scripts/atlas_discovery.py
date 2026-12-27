@@ -120,7 +120,7 @@ def phrases(docs, fields, concepts, similarity, aliases=None):
                 extras.append(path.rsplit('/',1)[-1].split('.')[0])
         # A repeated, meaningful named task can originate in a function or
         # class. Keep only ordinary phrases also present in the public prose.
-        prose=' '.join(affirmative(doc['files'].get('README.md','')[:5000])).lower()
+        prose='\n'.join(affirmative(doc['files'].get('README.md','')[:5000])).lower()
         for path,body in sorted(doc['files'].items()):
             if not path.endswith(('.py','.ts','.js','.rs','.tsx','.mjs')) or re.search(r'(^|/)(scripts|tests?|fixtures|vendor|examples?)/',path):
                 continue
@@ -129,6 +129,14 @@ def phrases(docs, fields, concepts, similarity, aliases=None):
                 if 2<=len(task.split())<=3 and task in prose and not task.startswith(('get ','set ','test ','create ','load ','read ','write ')):
                     extras.insert(0,task)
                     fragments[i].append(task)
+        # A README may document a CLI task in a feature list far below
+        # the introduction. Accept a public phrase only if the same operation
+        # appears in a command example. E5 and cross-project checks still apply.
+        for command in re.findall(r'(?m)^[ \t]*\$[ \t]+[a-z][\w.-]+ ([a-z]{3,14}-[a-z]{4,16})(?=\s|$)',prose)[:12]:
+            task=command.replace('-', ' ')
+            if re.search(r'\b'+task+r'\b',prose) and not set(task.split()) & STOP:
+                extras.insert(0,task)
+                fragments[i].append(task)
         # Pair CLI verbs with public descriptions. Match both argparse
         # subcommands and decorators, with no unverified identifiers published.
         for body in doc['files'].values():

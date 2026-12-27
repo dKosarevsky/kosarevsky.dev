@@ -388,6 +388,27 @@ class IntelligenceTest(unittest.TestCase):
         phrases(docs,[evidence(d) for d in docs],{'Reef survey':['a','c']},high,aliases)
         self.assertEqual(aliases['reef surveys'],'Reef survey')
 
+    def test_documented_tasks_beyond_intro_need_two_witnesses(self):
+        from atlas_discovery import phrases
+        high=lambda t:[[.93]*len(t) for _ in t]
+        docs=[doc(id) for id in 'ab']
+        for d in docs:
+            d['files']={'README.md':'x '*600+'\nMap terrain with survey tools.\n$ geo map-terrain'}
+        def extract():
+            return phrases(docs,[[''] for _ in docs],{},high)
+        self.assertEqual(extract(),{'Map terrain':['a','b']})
+        docs[1]['files']['README.md']='## Roadmap\nMap terrain\n$ geo map-terrain'
+        self.assertFalse(extract())
+
+    def test_roles_follow_paths_before_project_description(self):
+        from atlas_intelligence import role
+        def scope(file):
+            return role('Python',['import',file,1],dict(copy='Run experiments',files={}))
+        self.assertEqual(scope('src/service.py'),'Runtime')
+        self.assertEqual(scope('pkg/experiments/main.py'),'Experiment')
+        self.assertEqual(scope('pkg/tests/main.py'),'Test')
+        self.assertEqual(scope('scripts/build.py'),'Build')
+
     def test_new_phrases_need_a_shared_anchor_and_high_similarity(self):
         from atlas_discovery import phrases
         high=lambda t:[[.93]*len(t) for _ in t]

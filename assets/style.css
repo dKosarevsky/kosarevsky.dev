@@ -494,6 +494,7 @@ html.motion-off { scroll-behavior: auto; }
 .atlas-why summary,.atlas-why a { display:block; width:fit-content; cursor:pointer; padding:7px 0; font:12px/1.45 var(--mono); color:var(--lime); overflow-wrap:anywhere; }
 .atlas-why summary::before { content:'+ '; }
 .atlas-why[open] summary::before { content:'− '; }
+.atlas-why small { display:block; margin:4px 0; }
 .atlas-why p { padding-top:5px; line-height:1.5; overflow-wrap:anywhere; }
 .atlas-why a { text-decoration:underline; }
 @media(max-width:1150px) {
@@ -812,3 +813,15 @@ body:has(.atlas-wide) { overflow: hidden; }
   .atlas-bar button {min-height:41px}
   .trace > div {width:90%}
 }
+
+.route-compare {margin:10px 0;padding:0 12px;border:1px solid #394950;border-radius:12px;background:#091319;font:12px/1.45 var(--mono);overflow-wrap:anywhere}
+.route-compare summary {color:var(--lime);cursor:pointer;padding:12px 0}
+.route-compare p {margin:0 0 10px;color:#adbfce}
+.route-compare button {width:100%;padding:11px 8px;margin-bottom:6px;text-align:left;border:1px solid #253642;border-radius:7px;color:#b7eaff}
+.route-compare button:hover,.route-compare button[aria-pressed=true]{border-color:#addf65;background:#c8ff640a;color:var(--lime)}
+.route-compare strong {display:flex;justify-content:space-between;gap:8px}
+.route-compare span {white-space:nowrap}
+.route-compare i {display:flex;gap:2px;margin:8px 0}
+.route-compare i i {background:currentColor;height:3px;flex:1;border-radius:2px;margin:0}
+.route-compare i .tool-stop {background:#ffce7d}
+.route-compare small {font:12px/1.5 system-ui;color:#deedf0}
