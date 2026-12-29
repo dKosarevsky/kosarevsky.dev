@@ -94,6 +94,13 @@ export const projects = [
     description: 'See which civilizations, religions and philosophies shared a moment in history. Compare timelines, explore the map and follow guided journeys through time.',
   },
   {
+    id: 'alpha-surgeon', name: 'Alpha Surgeon', category: 'games', tags: ['SURGERY SIM', 'BROWSER GAME', 'RUSSIAN'],
+    preview: './assets/previews/alpha-surgeon.webp',
+    action: 'play',
+    url: 'https://alpha-surgeon.kosarevsky.dev/',
+    description: 'Step into the operating room for 24 procedures, from a tendon repair to a kidney transplant. Practice tying surgical knots before taking on a case.',
+  },
+  {
     id: 'zero-corpus', name: 'ZERO CORPUS', category: 'games', tags: ['PSYCHOLOGICAL HORROR', '3D', 'BROWSER GAME'],
     preview: './assets/previews/zero-corpus.webp',
     action: 'play',

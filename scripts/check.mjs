@@ -21,10 +21,10 @@ const notFound = await read('404.html');
 assert.match(notFound, /<html lang="en">/, 'The 404 page must be in English');
 assert.doesNotMatch(html + notFound + app + css, /data-(?:lang|i18n)\b|kosarevsky-language|lang=(?:ru|zh)|(?:i18n|locale)\.js/, 'Language switching must be removed');
 assert.doesNotMatch(html + notFound + app, /[\p{Script=Cyrillic}\p{Script=Han}]/u, 'Public copy must be English only');
-assert.equal(projects.length, 21);
-assert.deepEqual(projects.map((p) => p.id), ['chess', 'herdr', 'fortran', 'teleport', 'laconian', 'anvil', 'edge', 'lifeboat', 'orbit', 'yu', 'cha', 'parallel-worlds', 'zero-corpus', 'auric', 'astro', 'salvo', 'aximo', 'mcp', 'shapewitness', 'streamsplit', 'jpeg']);
-assert.match(html, /<sup>21<\/sup>/);
-assert.match(html, /id="project-count">21 PROJECTS</);
+assert.equal(projects.length, 22);
+assert.deepEqual(projects.map((p) => p.id), ['chess', 'herdr', 'fortran', 'teleport', 'laconian', 'anvil', 'edge', 'lifeboat', 'orbit', 'yu', 'cha', 'parallel-worlds', 'alpha-surgeon', 'zero-corpus', 'auric', 'astro', 'salvo', 'aximo', 'mcp', 'shapewitness', 'streamsplit', 'jpeg']);
+assert.match(html, /<sup>22<\/sup>/);
+assert.match(html, /id="project-count">22 PROJECTS</);
 assert.equal(new Set(projects.map((p) => p.id)).size, projects.length, 'Project IDs must be unique');
 const atlas = makeAtlas(projects);
 const atlasIds = new Set(atlas.map(n => n.id));
@@ -154,7 +154,10 @@ for (const category of ['tools', 'games', 'ai', 'research']) {
   assert.ok(filterProjects(category).every((p) => p.category === category));
 }
 assert.deepEqual(filterProjects('invalid'), []);
-assert.equal(filterProjects('games').length, 5);
+assert.equal(filterProjects('games').length, 6);
+const surgeon = filterProjects('games').find(p => p.id === 'alpha-surgeon');
+assert.equal(surgeon.action, 'play');
+assert.equal(surgeon.url, 'https://alpha-surgeon.kosarevsky.dev/');
 assert.equal(filterProjects('tools').length, 4);
 assert.equal(filterProjects('research').length, 5);
 assert.equal(projects.find((p) => p.id === 'teleport').url, 'https://blackhole.kosarevsky.dev/');

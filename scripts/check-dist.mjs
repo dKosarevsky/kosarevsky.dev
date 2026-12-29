@@ -126,7 +126,7 @@ for (const output of Object.values(modules.metafile.outputs)) {
 assert.ok(sceneExports?.includes('createNode'), 'The delivered scene must export createNode');
 assert.deepEqual(checkedCacheEdges, cacheEdges, 'The complete runtime graph must use cache revisions');
 const home=await readFile(path.join(root,'index.html'),'utf8');
-assert.equal((home.match(/data-project="/g)||[]).length,21);
+assert.equal((home.match(/data-project="/g)||[]).length,22);
 assert.equal((home.match(/ data-pick /g)||[]).length,6);
 assert.equal((home.match(/href="\/work\//g)||[]).length,3);
 assert.match(home,/id="atlas-route"/);

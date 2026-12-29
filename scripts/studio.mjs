@@ -35,7 +35,7 @@ export async function renderStudio(dir) {
   const file=path.join(dir,'index.html');
   const work=[...picks.map(project), ...projects.filter(p=>!picks.includes(p.id))];
   const html=(await readFile(file,'utf8')).replace('id="project-grid"></div>',`id="project-grid">${work.map(card).join('')}</div>`)
-    .replace(/<sup>\d+<\/sup>/,`<sup>${work.length}</sup>`).replace('21 PROJECTS',`${work.length} PROJECTS`);
+    .replace(/<sup>\d+<\/sup>/,`<sup>${work.length}</sup>`).replace(/\d+ PROJECTS/,`${work.length} PROJECTS`);
   await writeFile(file,html);
   const sitemap=path.join(dir,'sitemap.xml');
   let xml=await readFile(sitemap,'utf8');

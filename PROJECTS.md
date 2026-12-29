@@ -1,10 +1,10 @@
 # Editorial sources
 
-Selection and copy updated from project-source research dated 2026-10-27, the Orbita addition dated 2026-11-01, the Zero Corpus addition dated 2026-11-15, and the approved expansion dated 2026-12-06. The collection includes twenty-one projects and two books, with books in their own section. The homepage presents a personal studio: software, games, research, practical books and the Anima Dao music project. Repository documentation and project pages inform the descriptions; the site makes no popularity, store-availability or comparative performance claims.
+Selection and copy updated from project-source research dated 2026-10-27, the Orbita addition dated 2026-11-01, the Zero Corpus addition dated 2026-11-15, and the approved expansion dated 2026-12-06. The collection includes twenty-two projects and two books, with books in their own section. The homepage presents a personal studio: software, games, research, practical books and the Anima Dao music project. Repository documentation and project pages inform the descriptions; the site makes no popularity, store-availability or comparative performance claims.
 
 ## Current projects
 
-The English-only main collection contains twenty-one projects in this order: seven AI / ML projects, five games, four tools and five Research entries.
+The English-only main collection contains twenty-two projects in this order: seven AI / ML projects, six games, four tools and five Research entries.
 
 | Project | Source | Destination and editorial scope |
 | --- | --- | --- |
@@ -20,6 +20,7 @@ The English-only main collection contains twenty-one projects in this order: sev
 | YU / Living Jade | [Repository](https://github.com/agent-axiom/yu) | [Explore the English edition](https://agent-axiom.github.io/yu/en/). An illustrated interactive story about jade through mineralogy, history and myth, with a source trail. Listed under Research, with the project's own hero image resized locally to WebP. |
 | CHA / Living Mountain | [Repository](https://github.com/agent-axiom/cha) | [Explore the Russian-language companion](https://agent-axiom.github.io/cha/). Follow pu’er tea from Yunnan through processing and fermentation, including sheng and shu. Listed under Research, with the project's own hero image resized locally to WebP. Historical and laboratory health references are not presented as medical advice. |
 | Parallel Worlds | [Repository](https://github.com/agent-axiom/parallel-worlds) | [Explore the English atlas](https://agent-axiom.github.io/parallel-worlds/?lang=en). Compare civilizations, religions and philosophies through timelines, a world map and guided journeys. Listed under Research, with an original abstract timeline SVG rather than a screenshot. Some inherited records remain incompletely academically verified; a print edition is not presented as released. |
+| Alpha Surgeon | [Public game](https://alpha-surgeon.kosarevsky.dev/) | [Play online](https://alpha-surgeon.kosarevsky.dev/). The Russian-language game lists 24 operations. The preview shows the kidney transplant case in its main menu. |
 | ZERO CORPUS | [Public game](https://zero-corpus.kosarevsky.dev/) | [Play online](https://zero-corpus.kosarevsky.dev/). A psychological 3D horror game, titled «Нулевой корпус» on its Russian homepage. The premise is a research building that vanished ten years ago and a recording with the protagonist’s voice. Uses an actual screenshot of the public main menu. No source-repository link is assumed. |
 | AURIC OATH | No verified repository link | [Play online](https://auricoath.kosarevsky.dev/). A side-view action platformer with six citadel missions, hidden relics, moving platforms and the Ash Warden boss. The card uses a real gameplay screenshot and links to the playable site, with no guessed source link. |
 | Astro Courier | [Repository](https://github.com/agent-axiom/astro-courier) | [Play online](https://agent-axiom.github.io/astro-courier/). A browser space-delivery arcade with cargo, fuel, hazards and controlled landings. The card uses original abstract SVG artwork. The AI Enemy Director is optional; the portfolio review verified public availability without a complete game playthrough. |
@@ -30,7 +31,7 @@ The English-only main collection contains twenty-one projects in this order: sev
 | StreamSplit | [Repository](https://github.com/agent-axiom/streamsplit) | Test streaming parsers against different byte/chunk boundaries and reduce failing partitions into exact replay fixtures. [npm version 0.1.0](https://www.npmjs.com/package/@agent-axiom/streamsplit) is published. A pass covers the tested schedules, not every possible partition or protocol correctness. The card uses original abstract SVG artwork. |
 | ajpegli | [Repository](https://github.com/dKosarevsky/ajpegli) | JPEG-to-NumPy loading with Google jpegli. The copy makes no speed comparison with other libraries. |
 
-A MOVE AGO, Herdr Field Guide, microgpt-fortran and Axiom Spacetime are the four featured entries. A MOVE AGO, Herdr Field Guide, Axiom Spacetime, ZERO CORPUS, AURIC OATH and Salvo use screenshots. The Fortran project uses local abstract artwork. Public source links are included where verified; a public project site does not require a source-repository link. Aximo's primary link opens an interactive API demo, while albu-mcp and ajpegli link directly to their repositories.
+A MOVE AGO, Herdr Field Guide, microgpt-fortran and Axiom Spacetime are the four featured entries. A MOVE AGO, Herdr Field Guide, Axiom Spacetime, Alpha Surgeon, ZERO CORPUS, AURIC OATH and Salvo use screenshots. The Fortran project uses local abstract artwork. Public source links are included where verified; a public project site does not require a source-repository link. Aximo's primary link opens an interactive API demo, while albu-mcp and ajpegli link directly to their repositories.
 
 Orbita is an educational visualization based on approximate planetary calculations, not a complete observation archive. Its illustration is decorative, not an ephemeris or a screenshot. The public atlas supports Russian, English and Chinese, exact-date input and historical milestones. Keep the portfolio description focused on those functions without implying precision beyond the atlas's model.
 
@@ -42,7 +43,7 @@ AURIC OATH's public homepage and runtime establish the branding and six-mission 
 
 ## Books
 
-The Books section contains two books between Projects and Music, with a header navigation link. Neither book is affected by project filters or counted in the twenty-one projects.
+The Books section contains two books between Projects and Music, with a header navigation link. Neither book is affected by project filters or counted in the twenty-two projects.
 
 Agent Architecture uses the existing illustration in a styled book feature. [Read online](https://agent-axiom.github.io/agent-arch/) and [GitHub source](https://github.com/agent-axiom/agent-arch) remain public. The copy describes a practical book on AI agent architecture without claiming a print edition. Keep #project-book as a legacy anchor.
 
@@ -205,7 +206,7 @@ This is an editorial change on the website. It does not mean the repositories ha
 
 ## Updating
 
-Edit `assets/projects.js` to maintain the twenty-one selected projects and their English descriptions. Edit `index.html` for the two-book collection, navigation and homepage copy and `assets/app.js` for generated action labels, controls and player status. Edit `404.html` for the not-found page.
+Edit `assets/projects.js` to maintain the selected projects and their English descriptions. Edit `index.html` for the two-book collection, navigation and homepage copy and `assets/app.js` for generated action labels, controls and player status. Edit `404.html` for the not-found page.
 
 Treat the public destination and source visibility separately. A project may have a public `url` without a `source` field. Set `privateSource` only when the source is known to be private; the renderer labels this Private source when a public destination exists, or Private project when no destination is available.
 
