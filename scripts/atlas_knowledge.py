@@ -477,7 +477,7 @@ CONCEPTS = {
     'Music': ('anima-dao legato',r'\b(?:music composition|songs|violin|музык\w*)\b'),
     'Agent games': ('agent-alibi agents-salvo',r'agent mode|human and ai player'),
     'Data pipelines': ('airflow-s dtc-de',r'data pipeline|data engineering|\betl\b'),
-    'Browser games': ('a-move-ago agents-salvo agent-alibi zero-corpus auric astro-courier absolutkus td',r'browser game|браузерн\w+ игр'),
+    'Browser games': ('a-move-ago agents-salvo agent-alibi zero-corpus alpha-surgeon auric astro-courier absolutkus td',r'browser game|браузерн\w+ игр'),
     'Puzzle & strategy': ('a-move-ago agents-salvo td',r'chess|puzzle game|tower defense'),
     'Narrative worlds': ('zero-corpus future agent-alibi',r'branching narrative|сюжетн\w+ хоррор'),
     'Arcade games': ('spherical-snake astro-courier auric absolutkus td',r'arcade game|platformer'),
@@ -521,7 +521,7 @@ ENRICH = {
 }
 SYSTEMS = {
     'Agent Architecture': ('agent-arch agent-patterns-site search-arch herdr',r'\bagent architecture book\b'),
-    'Interactive Games': ('a-move-ago agent-alibi agents-salvo zero-corpus auric astro-courier absolutkus td spherical-snake',r'browser game|arcade game'),
+    'Interactive Games': ('a-move-ago agent-alibi agents-salvo zero-corpus alpha-surgeon auric astro-courier absolutkus td spherical-snake',r'browser game|arcade game'),
     'AIF': ('aif aif-core',r'\binterface foundry\b'),
     'Agent Anvil': ('agent-anvil',r'\bagent anvil\b'),
     'AnimaDao': ('AnimaDao animadao-core animadao-action',r'\banimadao\b'),
