@@ -161,7 +161,7 @@ h2 { font-size: clamp(36px, 4vw, 56px); font-weight: 500; line-height: 1.1; lett
 .book-cover { position: relative; display: flex; flex-direction: column; width: min(100%, 340px); min-width: 0; overflow: hidden; border: 1px solid #546873; border-radius: 2px 6px 6px 2px; background: #17252d; box-shadow: -7px 0 0 #070e12, 8px 8px 0 #a6b1af33, 18px 22px 40px #0006; transition: transform .25s; }
 .book-cover:hover { transform: translateY(-4px) rotate(-1deg); }
 .book-cover-label { padding: 24px 24px 18px; color: #b7cbd0; font-size: 9px; line-height: 1.5; letter-spacing: 1.2px; }
-.book-cover img { width: 100%; height: auto; aspect-ratio: 723 / 482; object-fit: cover; }
+.book-cover img { width: 100%; height: auto; }
 .book-cover-title { padding: 22px 23px 15px; color: #edf2e8; font-size: clamp(30px, 3.2vw, 44px); font-weight: 600; line-height: 1.06; letter-spacing: -1.6px; }
 .book-cover-footer { display: flex; align-items: center; justify-content: space-between; gap: 16px; margin-top: auto; padding: 0 24px 22px; color: #acbfc2; font-size: 9px; letter-spacing: 1.2px; }
 .book-cover-footer > span { color: var(--lime); font-size: 20px; }
@@ -170,6 +170,36 @@ h2 { font-size: clamp(36px, 4vw, 56px); font-weight: 500; line-height: 1.1; lett
 .book-copy h3 { margin-bottom: 24px; font-size: clamp(38px, 4.5vw, 62px); font-weight: 500; line-height: 1.06; letter-spacing: -2px; }
 .book-description { max-width: 470px; color: #bac6c5; font-size: 16px; line-height: 1.85; }
 .book-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 12px 25px; margin-top: 30px; }
+
+.book-architecture { --lime: #efbc61; border-color: #453d2f; background: #161616; }
+.book-architecture .book-art { background: radial-gradient(ellipse at 35% 30%, #463722, transparent 75%), #100f0e; }
+.book-architecture .book-cover {
+  container-type: inline-size;
+  background: #101010;
+  border-color: #665031;
+  box-shadow: -6px 0 0 #070706, 5px 5px 0 #857356, 16px 22px 38px #0009;
+}
+.book-architecture .book-cover::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(90deg, #ffffff12, transparent 2%, #0006 3%, #ffffff0a 4%, transparent 6%);
+  pointer-events: none;
+}
+.book-architecture .book-cover-title {
+  padding: 10% 6% 0 8%;
+  color: var(--lime);
+  font-size: 10.5cqw;
+  letter-spacing: -.05em;
+  line-height: 1.03;
+}
+.book-architecture .book-cover img { width: 94%; align-self: center; margin-bottom: -7%; }
+.book-architecture .book-cover-footer { padding: 0 8% 6%; font-size: max(9px, 3.8cqw); letter-spacing: .08em; color: #ece0c9; }
+.book-architecture .eyebrow { color: var(--lime); }
+.book-architecture .eyebrow::before { content: ""; width: 24px; height: 24px; background: url("./previews/hive.svg") center / contain no-repeat; }
+.book-architecture .book-description { color: #cdc9c1; }
+.book-architecture .primary { color: #17130d; }
+.book-architecture .primary:hover { background: #ffda94; }
 
 /* Anima Dao: a quiet, warm counterpoint to the project grid. */
 .music-section { padding-top: 10px; }
@@ -712,6 +742,8 @@ body:has(.atlas-wide) { overflow: hidden; }
   .node-actions .node-teleport { min-width:0; padding-inline:6px }
   .book-art { padding:22px }
   .book-cover { width:180px }
+  .book-architecture .book-cover { width: clamp(190px, 52vw, 248px); }
+  .book-architecture .book-copy h3 { font-size: clamp(30px, 10.6vw, 43px); }
   .book-cover-title { font-size:21px; padding-inline:12px }
   .book-cover-label,.book-cover-footer { padding-inline:12px; font-size:6px }
 }

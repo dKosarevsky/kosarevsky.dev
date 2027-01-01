@@ -45,7 +45,7 @@ AURIC OATH's public homepage and runtime establish the branding and six-mission 
 
 The Books section contains two books between Projects and Music, with a header navigation link. Neither book is affected by project filters or counted in the twenty-two projects.
 
-Agent Architecture uses the existing illustration in a styled book feature. [Read online](https://agent-axiom.github.io/agent-arch/) and [GitHub source](https://github.com/agent-axiom/agent-arch) remain public. The copy describes a practical book on AI agent architecture without claiming a print edition. Keep #project-book as a legacy anchor.
+Secure AI Agent Architecture uses the online edition’s mechanical bee and honeycomb mark. [Read online](https://agent-axiom.github.io/agent-arch/en/) and [GitHub source](https://github.com/agent-axiom/agent-arch) remain public. The copy describes a practical book on AI agent architecture without claiming a print edition. Keep #project-book as a legacy anchor.
 
 AI Agent Design Patterns is an eighteen-chapter Russian-language online draft about choosing and implementing agent patterns, with runnable code and reproducible experiments. The card links to the [public reading site](https://agent-axiom.github.io/agent-patterns-site/) and its [website source](https://github.com/agent-axiom/agent-patterns-site). The manuscript repository is private and is not linked. The original book-cover pattern is decorative artwork. Keep the online-draft and Russian-language labels; do not imply a completed or printed edition.
 
